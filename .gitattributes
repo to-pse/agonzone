@@ -6,3 +6,8 @@
 # Source archives contain the buildable project without Git settings.
 /.gitignore export-ignore
 /.gitattributes export-ignore
+
+# Keep the engineering guide and its linked notes in source archives.
+/HANDOVER.md -export-ignore
+/AGENTS.md -export-ignore
+/docs/*.md -export-ignore

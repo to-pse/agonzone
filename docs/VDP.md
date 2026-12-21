@@ -1,0 +1,75 @@
+# VDP transport and frame completion
+
+[The frame loop](../src/main.c) uses mode 129: 640×480, four colors,
+double buffered, with pixel coordinates. `FULL-P-D` combines the hybrid
+renderer (P) with asynchronous General Poll (D). Drawing and acknowledgement
+are independent choices; use the [live controls](../GUIDE.md#live-controls-in-both-builds)
+to change one at a time.
+
+## Two ways to draw the same geometry
+
+**FULL-R** sends direct PLOT commands. [plot.inc](../src/plot.inc) packs
+opcode 25, mode and two little-endian 16-bit coordinates. An absolute
+MOVE followed by DRAW takes 12 bytes; continuing from the pen takes six.
+An edge can be reversed if its other end matches. Preserve the cursor over
+a command-buffer flush, but invalidate cached state at frame start and
+when another drawing sequence changes its meaning. Segment order matters
+even when the endpoints describe the same shape.
+
+**FULL-P** reuses [resident programs](../src/object_programs.inc).
+For an intact box or pyramid, `COPY_REF` creates two views of shared
+four-byte XY blocks. SET sees contiguous points. CALL sees PLOT prefixes
+interleaved with references to those points. Reserve the complete update
+before packing: 11 bytes of SET overhead, four bytes per vertex and six
+for CALL. That is 49 bytes for a box and 37 for a pyramid. The VDP still
+draws the lines. [Model programs](../src/tank_program.inc), HUD, radar
+and background also use resident data.
+
+Keep the direct route for clipped geometry and cases where the planned
+MOVE sequence changes. For example, two vertices can land on the same
+pixel. `emit_program()` checks the incoming pen and each planned break
+before it writes anything. Compare expanded output with direct output,
+including pen position, color and subsequent draws.
+
+Probe and claim IDs before use. WRITE appends, so clear an owned marker
+before replacing it. Fence uploads before the first frame. On partial
+initialization, release only owned IDs, dropping views before their source
+blocks. A busy ID must survive. Normal play can fall back to FULL-R-D;
+a benchmark requesting P must flag that change instead of recording R as P.
+
+## One outstanding frame
+
+1. Batch commands in the 4096-byte CPU buffer. `mos_puts` needs an explicit
+   length because the stream contains zero bytes. End the frame with swap
+   `23,0,0xC3` and send the remaining bytes.
+2. `send_poll()` reads MOS `sysvar_gp`, checks continuity and requests
+   `23,0,0x80,(previous+1) mod 256`. MOS owns the response byte. Do not
+   clear it or share the channel with another poll producer.
+3. In D, prepare frame N+1 while N completes. **Before the first send**
+   of N+1, `send_bytes()` completes N, even if a full command buffer forces
+   an early flush. Drain before pause, scene or mode changes, measurement
+   boundaries and exit. A loop with no geometry transmission also needs a
+   completion point.
+4. Accept only the expected echo. An unchanged value can still be pending.
+   An unexpected change is a mismatch. The deadline is 120 MOS ticks from
+   the request; bounded polling also handles a stopped clock. Stop on failure,
+   clear pending state and report the error. Never retry into an ambiguous
+   stream or credit the failed frame.
+
+Variant C waits for the same echo immediately. A uses a drawing flush and
+pixel query; B uses the query alone. A completed fence is not an independent
+measurement of physical scanout.
+
+## Accounting and fault tests
+
+`complete_async()` measures the remaining wait. `commit_async()` attributes
+it to N's fence; subtract it from N+1 geometry exactly once. In
+[balance.inc](../src/dev/balance.inc) check that ready plus blocked equals
+the number of flips in D. Keep setup bytes, logical geometry, transmitted
+geometry, audio and total traffic distinct.
+
+The [host fixture](../tests/frame_balance.c) models buffer references and
+echoes. Use `start`, `start-fallback`, `hybrid`, `hybrid-scenes`,
+`hybrid-busy`, `hybrid-timeout` and `hybrid-esc` to exercise ownership,
+expanded bytes and cleanup. `bench-gp` and `bench-busy` check that suite
+failures stay visible. See [benchmark methodology](BENCHMARKS.md).
