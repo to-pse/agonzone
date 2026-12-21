@@ -2,6 +2,13 @@
 
 [Installation](README.md) · [Controls and options](GUIDE.md) · [License status](THIRD-PARTY-NOTICES.md)
 
+## Target system
+
+AGONZONE uses double-buffered 640×480 graphics, buffered VDP commands and
+General Poll. Both aspect settings use the same video mode. Rotating high
+score files requires `ffs_rename` and `ffs_unlink`, available from MOS 3.0.
+See the [reference setups](README.md#get-started) for example configurations.
+
 ## Tools
 
 Use a Linux shell, GNU Make, standard Unix tools (`find`, `cmp`, `cp`, `mkdir`,
