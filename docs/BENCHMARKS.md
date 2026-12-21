@@ -20,6 +20,11 @@ model can expose target-only mistakes and count instructions, but those
 counts are not cycles. Use the actual target for frame pacing, responsiveness,
 audio balance and SD behavior.
 
+Use the [renderer and ADL probes](../tools/README.md) for camera sweeps,
+linked instruction counts, UART and audio comparisons, startup or formatter
+checks. For Quick 16:9, choose the [historical CSV](PERFORMANCE.md#gameplay-era-measurements)
+for the same platform. Keep current measurements separate.
+
 ## 0.2.0 functional references
 
 These values come from the 0.2.0 host checks and fixture expectations.

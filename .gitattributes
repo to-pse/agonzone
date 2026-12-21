@@ -11,3 +11,35 @@
 /HANDOVER.md -export-ignore
 /AGENTS.md -export-ignore
 /docs/*.md -export-ignore
+
+# These are C fragments included by the game and host tests.
+/src/**/*.inc linguist-language=C
+/tests/**/*.inc linguist-language=C
+*.h linguist-language=C
+*.asm linguist-language=Assembly
+*.s linguist-language=Assembly
+/third_party/agondev-runtime-0.23/**/*.src linguist-language=Assembly
+/third_party/agondev-runtime-0.23/include/**/*.inc linguist-language=Assembly
+/third_party/** linguist-vendored
+
+# Only the two reference exports and the tool sources belong in archives.
+/gameplay/tools/azbench-*.csv export-ignore
+/gameplay/tools/azbench-0.1.72-quick-16x9-hw.csv -export-ignore
+/gameplay/tools/azbench-0.1.72-quick-16x9-emu.csv -export-ignore
+/.tool-work export-ignore
+/tools/** export-ignore
+/tools/README.md -export-ignore
+/tools/host.c -export-ignore
+/tools/check.py -export-ignore
+/tools/model.py -export-ignore
+/tools/adl -export-ignore
+/tools/adl/run.py -export-ignore
+/tools/adl/startup.py -export-ignore
+/tools/adl/play.rs -export-ignore
+/tools/adl/format.rs -export-ignore
+/tools/adl/trace.rs -export-ignore
+/tools/adl/ram.rs -export-ignore
+/tools/adl/fixture -export-ignore
+/tools/adl/fixture/Makefile -export-ignore
+/tools/adl/fixture/src -export-ignore
+/tools/adl/fixture/src/main.c -export-ignore

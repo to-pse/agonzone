@@ -40,7 +40,16 @@ they were independent time savings.
 
 Quick, 16:9, FULL-P-D. The fixed scenes below isolate particular costs.
 PLAY uses Auto, seed 42, sound on, diagnostics off and 3,600 steps.
-The Windows emulator version was not recorded in the 0.1.72 export.
+
+Original schema-1 Quick exports for `0.1.72-signed12`:
+
+- [Agon Console8 hardware](../gameplay/tools/azbench-0.1.72-quick-16x9-hw.csv)
+- [Fab Agon Emulator on Windows](../gameplay/tools/azbench-0.1.72-quick-16x9-emu.csv)
+  — emulator version **unknown**.
+
+Both PLAY rows use radius 1,500, fade off and a single start. The CSVs
+do not identify the firmware versions. Compare against the same platform
+using the [CSV instructions](../BUILD.md#benchmarks).
 
 | Window, FPS120 | Console8 0.1.61 | Console8 0.1.69 | Console8 0.1.72 | Windows emulator 0.1.72 |
 |---|---:|---:|---:|---:|

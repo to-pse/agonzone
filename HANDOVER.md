@@ -30,6 +30,8 @@ Start with the [game](README.md) and [controls](GUIDE.md).
 - [VDP](docs/VDP.md): resident programs, direct output and frame completion.
 - [Development lessons](docs/DEVELOPMENT-LESSONS.md): compiler hazards,
   optimization choices and checks for toolchain changes.
+- [Development tools](tools/README.md): renderer sweeps, ADL traces,
+  runtime fixtures and their dependencies.
 - [Third-party notices](THIRD-PARTY-NOTICES.md) and
   [relinking](BUILD.md#relinking-the-runtime): preserve matching sources,
   licenses and build instructions when changing dependencies.

@@ -11,6 +11,11 @@ __pycache__/
 *.map
 *.bin
 azbench-*.csv
+!/gameplay/tools/azbench-0.1.72-quick-16x9-hw.csv
+!/gameplay/tools/azbench-0.1.72-quick-16x9-emu.csv
+/.tool-work/
+/tools/adl/fixture/bin/
+/tools/adl/fixture/obj/
 azsession-*.csv
 agonzone.hi
 agonzone.bak
