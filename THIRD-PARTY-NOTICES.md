@@ -122,14 +122,4 @@ Keep that exact source available, including both the Minimal Corresponding
 Source and the Corresponding Application Code. The complete buildable
 application sources serve the latter purpose.
 
-**Open display question (LGPL §4c):** confirm whether the name/year credit
-on the title page is a copyright display and confirm the runtime copyright
-wording with the maintainer. If applicable, include the library copyright
-notice and direct users to both license texts during execution. This source
-candidate does not add a title-page notice. Proposed wording, using the
-license paths in the application package:
-
-```text
-AGONDEV RUNTIME (C) AGONDEV, AGDEV & CEDEV CONTRIBUTORS
-GPLv3: LICENSE   LGPLv3: LICENSES/LGPL-3.0.txt
-```
+**Runtime credits (LGPL §4c):** The title screen contains an author credit, which the project treats as an attribution rather than a copyright notice. Copyright and license notices for the included runtime are provided in the accompanying documentation and license files.
