@@ -1,0 +1,17 @@
+/bin/
+/obj/
+/bin-development/
+/obj-development/
+/third_party/ez80math/bin/
+/third_party/ez80math/obj/
+/third_party/ez80math/build-lib/
+/third_party/ez80math/lib/
+__pycache__/
+*.pyc
+*.map
+*.bin
+azbench-*.csv
+azsession-*.csv
+agonzone.hi
+agonzone.bak
+agonzone.tmp

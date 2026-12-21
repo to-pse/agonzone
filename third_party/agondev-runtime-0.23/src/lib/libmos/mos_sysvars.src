@@ -1,0 +1,8 @@
+	.assume	adl =1
+	.include "agon/mos.inc"
+	.section .text
+	.global	_mos_sysvars
+_mos_sysvars:
+  ld    hl, (_sys_vars) ; pointer to the system variables
+  ret
+

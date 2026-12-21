@@ -1,0 +1,8 @@
+# Preserve original source bytes, including upstream line endings.
+* -text
+*.png binary
+*.a binary
+
+# Source archives contain the buildable project without Git settings.
+/.gitignore export-ignore
+/.gitattributes export-ignore

@@ -1,0 +1,190 @@
+# Building and testing AGONZONE 0.2.0
+
+[Installation](README.md) · [Controls and options](GUIDE.md) · [License status](THIRD-PARTY-NOTICES.md)
+
+## Tools
+
+Use a Linux shell, GNU Make, standard Unix tools (`find`, `cmp`, `cp`, `mkdir`,
+`rm`) and **[agondev v0.23](https://github.com/AgonPlatform/agondev/releases/tag/v0.23)**.
+The SDK supplies the eZ80 compiler, assembler, linker, archiver, application
+make rules and `agondev-setname`. For host checks
+use GCC with C99, libm and UBSan, and Python 3 (standard library only).
+On Debian, install `build-essential diffutils findutils python3 libubsan1`.
+
+Download the Linux SDK tarball for your host architecture. For example, on
+AArch64, unpack into a fresh directory:
+
+```sh
+mkdir -p "$HOME/sdk/0.23"
+tar -xzf agondev-linux_aarch64.tar.gz -C "$HOME/sdk/0.23"
+export PATH="$HOME/sdk/0.23/agondev/bin:$PATH"
+agondev-config --prefix
+agondev-config --makefile
+ez80-none-elf-clang --version
+```
+
+For x86-64 the archive name is `agondev-linux_x86_64.tar.gz`. Check that the
+prefix and `config/makefile.inc` point to the installation just unpacked.
+`agondev-config --version` alone is not an SDK version check (it reports
+`1.0` on the reference installation). Keep the SDK directory layout intact.
+
+## Build from the source snapshot
+
+Run `make` from the AGONZONE root for the default Release build.
+For clean builds of both variants use the commands below. The optimized reference build
+uses the included ez80math 0.1.10 archive and header. Both variants link
+the [included runtime](third_party/agondev-runtime-0.23/README.md) statically.
+The headers, linker script and sources for `libagon.a` are in that directory.
+
+```sh
+make BUILD=development clean
+make BUILD=development OPT=-O2 PROFILE=0 PROJECTION_TEST=0
+make BUILD=release clean
+make BUILD=release OPT=-O2 PROFILE=0 PROJECTION_TEST=0
+```
+
+| `BUILD` | Objects | Program | Includes |
+|---|---|---|---|
+| `release` (default) | `obj/` | `bin/agonzone.bin` | Game, live diagnostics, session statistics and CSV export |
+| `development` | `obj-development/` | `bin-development/agonzone.bin` | Game, diagnostics, interactive tests and benchmark suites |
+
+Switch between `make` and `make BUILD=development` without cleaning.
+`make clean` removes only Release outputs; `make BUILD=development clean`
+removes only Development outputs. Clean before
+switching SDKs or dependencies. The link map is `agonzone.map` beside the
+program. Copy the final `.bin`, not the intermediate `.noname.bin`. Release
+is a build configuration, **not permission to distribute the binary**.
+
+Only Development accepts `PROFILE=1` (CPU profiling) or `PROJECTION_TEST=1`
+(run the projection integration test instead of the game, bypassing normal
+options). Use zero for both for normal runs and comparisons.
+
+## Relinking the runtime
+
+Edit the bundled sources, then repeat the build commands above. No SDK
+installation changes or prebuilt game objects are required. The four direct
+objects (`src/setflag.o` and `startup/{crt0,arg_processing,static_exit}.o`)
+and `libagon.a` must come from `obj/agondev-runtime-0.23/` or its `obj-development/`
+counterpart. Missing definitions fail the link. Look for exactly one
+`__setflag` from the MIT implementation and `_printf` and `_snprintf` from
+`libagon.a(textformat.o)`; see the [supported subset](third_party/agondev-runtime-0.23/README.md#supported-interface).
+
+For a visible test, in a **disposable** build tree after the clean builds,
+add an unused data marker to a linked member and rebuild:
+
+```sh
+rt=third_party/agondev-runtime-0.23
+echo 'const char rt_relink_test[] = "R04e-relink";' >> "$rt/src/lib/libc/errno.c"
+make BUILD=release
+grep -E '^LOAD |errno\.o|_rt_relink_test' bin/agonzone.map
+grep -a -o 'R04e-relink' bin/agonzone.bin
+```
+
+The map must show the local archive and `_rt_relink_test`; the original
+binary has no marker. Remove the added line and rebuild to restore the
+original. Copy your rebuilt `agonzone.bin` to SD as described in the
+[installation instructions](README.md#get-started).
+
+## Rebuilding ez80math 0.1.10
+
+The [MIT-licensed library sources](third_party/ez80math/LICENSE) include the
+assembly, Python 3 generator, headers and original Makefile. To rebuild just
+the library with the same SDK on `PATH`, leaving the reference archive intact:
+
+```sh
+make -C third_party/ez80math lib-clean
+make -C third_party/ez80math lib
+cmp third_party/ez80math/public/ez80math.h include/ez80math.h
+ez80-none-elf-ar t third_party/ez80math/lib/libez80math.a
+```
+
+Compare [member hashes](THIRD-PARTY-NOTICES.md#ez80math-0110) rather than
+archive metadata, which may vary. To use your rebuild, copy
+`third_party/ez80math/lib/libez80math.a` to `lib/libez80math.a` in a working
+copy and repeat the clean build above. The consumer header is in `public/`;
+the library's own `include/` is for its standalone tests.
+
+For the alternative C math paths, add `USE_EZ80MATH=0 FAST_PROJECTION=0`
+to the game build command. The second setting selects the `-c` build label.
+
+## Host checks
+
+The host tests use C math. Run the standalone projection test and check the
+generated motor frequencies without rewriting the table:
+
+```sh
+work=$(mktemp -d)
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -DAGONZONE_FAST_CLIP \
+    src/wireframe.c tests/projection.c -o "$work/projection"
+"$work/projection"
+python3 gameplay/g11_motor.py --check
+```
+
+For the integrated fixture, keep the same shell and use the bundled headers
+*after* the host system headers. The fixture includes `main.c` itself and
+provides simulated input, timing, storage and VDP responses.
+
+```sh
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude \
+    -idirafter third_party/agondev-runtime-0.23/include \
+    -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
+    -fsanitize=undefined -fno-sanitize-recover=all \
+    tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
+    src/highscore.c third_party/agondev-runtime-0.23/src/textformat.c -lm -o "$work/frame"
+"$work/frame" arcade-input --aspect=4:3
+"$work/frame" arcade-stats --aspect=4:3
+"$work/frame" scores-files --aspect=16:9
+"$work/frame" bench-names --aspect=16:9
+"$work/frame" bench-quick --aspect=4:3
+"$work/frame" bench-quick --aspect=16:9
+```
+
+Each invocation runs one case. A failed assertion or sanitizer diagnostic
+indicates failure. Host timings do not predict frame rates on the Agon.
+`"$work/frame" radar-table` prints the radar sweep offsets for comparison
+with `src/radar.inc`.
+
+## Benchmarks
+
+Copy **Development** (`bin-development/agonzone.bin`) to a writable SD root.
+Check `runbin agonzone.bin --version` for `0.2.0 development`. For example:
+
+```text
+runbin agonzone.bin --benchmark --aspect=16:9
+runbin agonzone.bin --benchmark=full --seed=42 --aspect=16:9
+runbin agonzone.bin --benchmark=sound
+runbin agonzone.bin --benchmark=motor
+```
+
+| Profile | Successful run |
+|---|---|
+| `quick` (also bare `--benchmark`) | 16 rows: reference, paired tank/super, missile, saucer, audio and three world tests, then Auto-Play. |
+| `full` | 85 rows: both renderers, both pair orders, extra panorama, radar and world cases, then Auto-Play. |
+| `sound` | Two rows: audio off versus full synthesized audio. |
+| `motor` | Two rows: audio off versus motors only. |
+
+Benchmarks require sound enabled. They control Auto-Play, disable live
+diagnostics and scores, collect statistics and replace any `--report` request
+with a suite CSV. Aspect applies throughout; `--seed` affects only the
+3,600-step PLAY run (default 42). `Q` or `Esc` aborts. Check `Benchmark OK`,
+the printed CSV path, expected row count, row statuses and GP errors. Reject
+aborted, incomplete or failed runs.
+
+Copy `/azbench-0.2.0-quick-16x9.csv` or the corresponding file for your
+profile and aspect (`4x3` or `16x9`) from the SD root. Existing names get
+suffixes `-001` through `-999`. Record hardware/emulator, MOS, VDP, SDK
+and build flags alongside each file. For a like-for-like comparison use
+the same profile, aspect, seed and platform. Rename the two copies on the
+host, then run:
+
+```sh
+python3 gameplay/tools/compare_bench.py baseline.csv candidate.csv > comparison.md
+```
+
+The tool reads schema-1 CSVs and prints Markdown deltas (candidate minus
+baseline). It matches configurations and checks status, GP errors, workload
+and hashes where available. Exit status 0 means comparable, 1 flags warnings
+or unmatched windows, 2 signals an input or usage error. Inspect the warnings
+before interpreting FPS or bytes per frame. Use `--compare-sound` only to
+compare and label differing PCM/SYNTH modes in otherwise matching reports.
+Ordinary [session reports](GUIDE.md#session-reports) have no fixed work budget.
