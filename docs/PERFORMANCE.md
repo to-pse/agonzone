@@ -1,9 +1,61 @@
 # Performance evidence
 
-These are **historical measurements**, not targets or guarantees for
-0.2.0. FPS120 means frames per 120 MOS ticks. The later frame windows
+FPS120 means frames per 120 MOS ticks. The later frame windows
 count confirmed frames, not independently observed display changes.
 Do not merge hardware and emulator runs or extrapolate from CPU timing.
+
+## Platform baseline
+
+Use these original `0.2.0-signed12` Quick 16:9 exports as the primary
+[agonvec comparison](BENCHMARKS.md#comparing-agonvec-with-020):
+[Console8](../gameplay/tools/azbench-0.2.0-quick-16x9-hw.csv) and
+[emulator](../gameplay/tools/azbench-0.2.0-quick-16x9-emu.csv).
+Neither CSV records MOS, VDP or emulator versions. The [earlier setups](../README.md#get-started)
+cannot establish those versions for these runs.
+
+Both runs completed **16/16 windows** with status OK and **zero General
+Poll errors**. Stationary REF produced geometry hash `2609252748` at
+15.0 FPS120 on Console8 and 21.9 in emulation. Each frame used 1,291
+wire bytes for 2,131 logical geometry bytes. PLAY used FULL-P-D, Auto FULL,
+seed 42, radius 1,500, fade and diagnostics off, synthesis on, one start
+and 3,600 steps. Both matched the [0.1.72 references](#gameplay-era-measurements)
+for REF, gameplay (`1385505737`) and input (`2754501346`).
+
+### PLAY frame pacing
+
+| Platform | Version | Frames / ticks | Mean FPS120 | Min–max | Bins: <15 / 15–19 / 20–24 / ≥25 | Mean ms/frame | Longest (ticks) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Console8 | 0.1.72 | 1,415 / 7,208 | 23.6 | 18–30 | 0 / 3 / 37 / 20 | 42.45 | 10 |
+| Console8 | 0.2.0 | 1,418 / 7,210 | 23.6 | 18–30 | 0 / 2 / 36 / 22 | 42.37 | 10 |
+| Emulator | 0.1.72 | 1,756 / 7,208 | 29.2 | 25–30 | 0 / 0 / 0 / 60 | 34.21 | 8 |
+| Emulator | 0.2.0 | 1,758 / 7,210 | 29.3 | 25–31 | 0 / 0 / 0 / 60 | 34.18 | 6 |
+
+Minima, maxima and bin counts describe 60 complete 120-tick intervals.
+The means use all ticks, with milliseconds calculated at a nominal 120 Hz.
+The CSVs give the longest individual frame but no frame-time histogram
+or percentiles. The emulator maximum fell from 8 to 6 ticks per frame
+even as the busiest interval rose from 30 to 31 frames.
+
+### PLAY traffic
+
+Means below use byte sums divided by confirmed frames. Peaks are bytes
+in a single frame. Savings compare geometry on the wire with logical geometry.
+
+| Platform | Version | Logical B/f | Wire geometry B/f | Saved | Audio B/f | Peak geometry / audio | Total B/f |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Console8 | 0.1.72 | 3,219.79 | 674.32 | 79.1% | 2.73 | 1,097 / 34 | 684.05 |
+| Console8 | 0.2.0 | 3,222.05 | 673.77 | 79.1% | 2.85 | 1,097 / 44 | 683.62 |
+| Emulator | 0.1.72 | 3,235.97 | 686.01 | 78.8% | 2.59 | 1,097 / 34 | 695.60 |
+| Emulator | 0.2.0 | 3,237.18 | 685.34 | 78.8% | 2.53 | 1,097 / 34 | 694.87 |
+
+Against 0.1.72, the [comparison tool](../gameplay/tools/compare_bench.py)
+found unchanged per-frame byte counts in all 15 non-PLAY windows on each
+platform. The largest absolute FPS120 shifts were +0.161 in dynamic world B
+on Console8 and +0.106 in dynamic world C in emulation. PLAY gained
+0.0434 (+0.2%) and 0.0252 (+0.1%) respectively using unrounded rates.
+Audio bytes per frame rose 4.3% on hardware and fell 2.4% in emulation.
+These single runs cannot distinguish small speed changes from run-to-run
+variation or establish audio quality.
 
 ## Why both CPU and transport changed
 

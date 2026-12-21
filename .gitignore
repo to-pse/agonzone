@@ -13,6 +13,8 @@ __pycache__/
 azbench-*.csv
 !/gameplay/tools/azbench-0.1.72-quick-16x9-hw.csv
 !/gameplay/tools/azbench-0.1.72-quick-16x9-emu.csv
+!/gameplay/tools/azbench-0.2.0-quick-16x9-hw.csv
+!/gameplay/tools/azbench-0.2.0-quick-16x9-emu.csv
 /.tool-work/
 /tools/adl/fixture/bin/
 /tools/adl/fixture/obj/

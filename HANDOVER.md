@@ -19,10 +19,21 @@ Start with the [game](README.md) and [controls](GUIDE.md).
 3. Pick a [deterministic check](docs/BENCHMARKS.md) before changing behavior.
    The stationary REF scene tests rendering; seeded PLAY tests decisions
    across 3,600 simulation steps. Check both aspect ratios.
-4. For performance work, use the [measurement history](docs/PERFORMANCE.md)
-   to choose a comparison, then establish a baseline on the target in use.
-   The 0.1.72 platform results are historical; the 0.2.0 host checks do
-   not establish Console8 or emulator frame rates.
+4. For agonvec integration, use the [0.2.0 platform baseline](docs/PERFORMANCE.md#platform-baseline)
+   for the same target. Keep the 0.1.72 exports for historical comparisons.
+   Record the local firmware and emulator versions when repeating a run.
+
+## 0.2.0 build references
+
+Both [clean builds](BUILD.md#build-from-the-source-snapshot) reproduced the
+original binaries byte for byte from this repository alone, without the
+historical checkout. Host: Linux AArch64, GNU Make 4.4.1, agondev 0.23,
+eZ80 Clang 15.0.7. Both used `OPT=-O2 PROFILE=0 PROJECTION_TEST=0`.
+
+| Variant | File | Bytes | SHA-256 |
+|---|---|---:|---|
+| Release | `bin/agonzone.bin` | 189,105 | `f8a514a1e9232c90242d843244ed12f6deb8e5ad547266fb9f7af7fd487a86ef` |
+| Development | `bin-development/agonzone.bin` | 325,491 | `7ecfa919749a7f210ff8b9ee249ad15e948ebbf4f2df5415dc26552aec7b5772` |
 
 ## Maintenance notes
 

@@ -22,8 +22,24 @@ audio balance and SD behavior.
 
 Use the [renderer and ADL probes](../tools/README.md) for camera sweeps,
 linked instruction counts, UART and audio comparisons, startup or formatter
-checks. For Quick 16:9, choose the [historical CSV](PERFORMANCE.md#gameplay-era-measurements)
-for the same platform. Keep current measurements separate.
+checks.
+
+### Comparing agonvec with 0.2.0
+
+Use the [Quick 16:9 platform baseline](PERFORMANCE.md#platform-baseline).
+From the project root, compare the original hardware export with a new
+hardware capture as follows. For emulation use `-emu.csv` instead.
+
+```sh
+python3 gameplay/tools/compare_bench.py \
+  gameplay/tools/azbench-0.2.0-quick-16x9-hw.csv candidate.csv
+```
+
+Both references have 16/16 OK windows, zero General Poll errors and the
+16:9 REF and PLAY hashes below. Check those first, then compare geometry
+and audio bytes per frame, FPS bins and the longest frame. A change in
+wire encoding can change traffic while preserving the expanded REF stream.
+The [0.1.72 captures](PERFORMANCE.md#gameplay-era-measurements) are historical.
 
 ## 0.2.0 functional references
 
@@ -100,4 +116,4 @@ aborted runs, missing windows, non-OK rows or GP errors. Inspect the
 [comparison tool](../gameplay/tools/compare_bench.py) warnings before
 interpreting deltas. Compare fixed scenes first; matching seeds alone do
 not make PLAY runs equivalent. Report setup costs separately and include
-the longest frame alongside average FPS. See [historical examples](PERFORMANCE.md).
+the longest frame alongside average FPS. See [measured examples](PERFORMANCE.md).

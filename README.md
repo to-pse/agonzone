@@ -22,8 +22,15 @@ Featuring authentic vector graphics, synthesized sound, joystick support, an arc
 3. From the SD root in MOS, run `runbin agonzone.bin`.
    For launch options, run `runbin agonzone.bin --help`.
 
-Use the keyboard or plug a joystick into either port. These are earlier
-reference setups, not minimum [firmware requirements](BUILD.md#target-system):
+Use the keyboard or plug a joystick into either port.
+
+The author playtested 0.2.0. In the [Quick 16:9 benchmarks](docs/PERFORMANCE.md#platform-baseline),
+Auto-Play averaged 23.6 frames per 120 MOS ticks on Console8 and 29.3 in
+emulation. Both runs completed all 16 windows without General Poll errors.
+The exports do not identify the firmware or emulator versions.
+
+These earlier setups are examples. See [system requirements](BUILD.md#target-system)
+for the graphics, polling and high-score file operations the game uses.
 
 | Platform | MOS | VDP |
 |---|---|---|
