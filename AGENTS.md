@@ -12,3 +12,13 @@
 - Keep public documentation in English. Update affected instructions with
   the change. Keep local paths, logs, captures and build products out of Git.
 - Commit, push, tag or publish only when requested.
+
+### Licensing and compliance
+
+Public documentation and release artifacts must contain the required license texts, copyright notices, attributions and distribution obligations.
+
+Internal licensing questions, legal interpretations, compliance discussions and release approval deliberations must be kept in local reports outside the public repository.
+
+Report unresolved licensing issues to the maintainer before publication. Do not silently resolve or conceal them.
+
+Do not include internal legal deliberations or pending review tasks in public documentation.

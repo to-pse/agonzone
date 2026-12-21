@@ -121,5 +121,3 @@ alongside the binaries at no additional charge under GPL §6d and LGPL §4d0.
 Keep that exact source available, including both the Minimal Corresponding
 Source and the Corresponding Application Code. The complete buildable
 application sources serve the latter purpose.
-
-**Runtime credits (LGPL §4c):** The title screen contains an author credit, which the project treats as an attribution rather than a copyright notice. Copyright and license notices for the included runtime are provided in the accompanying documentation and license files.
