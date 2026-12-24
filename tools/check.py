@@ -47,12 +47,13 @@ def run(cmd, **args):
 if action == "build":
     p = base / "target"
     p.mkdir()
-    for folder in ("src", "include", "lib"):
-        shutil.copytree(folder, p / folder)
+    shutil.copytree("src", p / "src")
+    shutil.copytree("include", p / "include", ignore=shutil.ignore_patterns("ez80math.h"))
     shutil.copy("Makefile", p)
-    # Resolve the add-on relative to the game, not the temporary target tree.
+    # Resolve dependencies relative to the game, not the temporary target tree.
     runtime = P(os.environ.get("AGONRUNTIME_ADDON_DIR", "../agonruntime-addon")).resolve()
-    make = ["make", "BUILD=development", f"AGONRUNTIME_ADDON_DIR={runtime}"]
+    math = P(os.environ.get("EZ80MATH_DIR", "../ez80math")).resolve()
+    make = ["make", "BUILD=development", f"AGONRUNTIME_ADDON_DIR={runtime}", f"EZ80MATH_DIR={math}"]
     run(make + ["clean"], cwd=p)
     log = run(
         make + ["V=", "OPT=-O2", "PROFILE=0", "PROJECTION_TEST=0"], cwd=p

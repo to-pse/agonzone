@@ -25,6 +25,7 @@ $(error BUILD must be development or release)
 endif
 
 AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
+EZ80MATH_DIR ?= ../ez80math
 include $(shell agondev-config --makefile)
 include $(AGONRUNTIME_ADDON_DIR)/runtime.mk
 ifneq ($(AGONRUNTIME_ADDON_VERSION),0.1.5)
@@ -42,7 +43,8 @@ OBJS := $(filter $(OBJS),$(GAME_ORDER)) $(sort $(filter-out $(GAME_ORDER),$(OBJS
 $(OBJDIR)/flags: check-config
 	@mkdir -p $(OBJDIR)
 	@echo '$(CFLAGS)' | cmp -s - $@ || echo '$(CFLAGS)' > $@
-$(OBJS): $(OBJDIR)/flags Makefile $(wildcard include/*.h src/*.inc src/dev/*.inc)
+GAME_HEADERS := $(filter-out include/ez80math.h,$(wildcard include/*.h))
+$(OBJS): $(OBJDIR)/flags Makefile $(GAME_HEADERS) $(wildcard src/*.inc src/dev/*.inc)
 CFLAGS := $(filter-out -O0 -O1 -O2 -O3 -Os -Oz -Og,$(CFLAGS)) $(OPT)
 ifeq ($(BUILD),release)
 CFLAGS += -DAGONZONE_RELEASE_BUILD
@@ -54,6 +56,14 @@ ifeq ($(PROFILE),1)
 CFLAGS += -DAGONZONE_PROFILE
 endif
 ifeq ($(USE_EZ80MATH),1)
+EZ80MATH_HEADER := $(EZ80MATH_DIR)/public/ez80math.h
+EZ80MATH_ARCHIVE := $(EZ80MATH_DIR)/lib/libez80math.a
+ifneq ($(shell awk '/^#define EZ80MATH_VERSION / {print $$3}' $(EZ80MATH_HEADER)),"0.1.10")
+$(error EZ80MATH 0.1.10 required in $(EZ80MATH_DIR))
+endif
+# Search the public API before the retained 0.2.0 header.
+CFLAGS := -I$(EZ80MATH_DIR)/public $(CFLAGS)
+$(OBJDIR)/wireframe.o $(OBJDIR)/gameplay.o: $(EZ80MATH_HEADER)
 CFLAGS += -DAGONZONE_USE_EZ80MATH
 ifeq ($(USE_EZ80MATH_Q14),1)
 CFLAGS += -DAGONZONE_USE_EZ80MATH_Q14
@@ -61,8 +71,14 @@ endif
 ifeq ($(USE_EZ80MATH_MUL16),1)
 CFLAGS += -DAGONZONE_USE_EZ80MATH_MUL16
 endif
-LIBS += -lez80math
-$(LINKBINARY): lib/libez80math.a
+PROJECTLIBDIR := $(EZ80MATH_DIR)/lib
+LIBS += $(EZ80MATH_ARCHIVE)
+$(LINKBINARY): $(EZ80MATH_ARCHIVE)
+
+# Let ez80math check its own inputs; only a newer archive requires relinking.
+.PHONY: check-ez80math
+$(EZ80MATH_ARCHIVE): check-ez80math
+	$(MAKE) -C $(EZ80MATH_DIR) lib
 endif
 
 ifeq ($(FAST_PROJECTION),1)

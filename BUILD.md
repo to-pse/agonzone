@@ -45,8 +45,13 @@ add-on's `runtime.mk`, headers and `linker.conf` and build their own static
 runtime. The Makefile checks the version. Neither the historical snapshot
 in `third_party/agondev-runtime-0.23/` nor the SDK runtime is a fallback.
 
-Run `make` from the AGONZONE root for the default Release build. The optimized
-builds use the included ez80math 0.1.10 archive and header. For clean builds:
+Place the complete **ez80math 0.1.10** source tree (reference commit
+`51720a6d873b34acf9e1dd9f4d7477dafd3e70ad`) at `../ez80math` or export
+`EZ80MATH_DIR` as an absolute path. Optimized builds check `EZ80MATH_VERSION`
+in `public/ez80math.h` and run the library's `lib` target. The library tree
+must be writable for generated objects and the archive.
+
+Run `make` from the AGONZONE root for the default Release build. For clean builds:
 
 ```sh
 make BUILD=development clean
@@ -99,22 +104,22 @@ original. Copy your rebuilt `agonzone.bin` to SD as described in the
 
 ## Rebuilding ez80math 0.1.10
 
-The [MIT-licensed library sources](third_party/ez80math/LICENSE) include the
-assembly, Python 3 generator, headers and original Makefile. To rebuild just
-the library with the same SDK on `PATH`, leaving the reference archive intact:
+The library Makefile tracks the assembly and Python generator. To force a
+fresh archive after changing SDKs, run these commands from the AGONZONE
+root with the same SDK on `PATH`:
 
 ```sh
-make -C third_party/ez80math lib-clean
-make -C third_party/ez80math lib
-cmp third_party/ez80math/public/ez80math.h include/ez80math.h
-ez80-none-elf-ar t third_party/ez80math/lib/libez80math.a
+ezm=${EZ80MATH_DIR:-../ez80math}
+make -C "$ezm" lib-clean
+make -C "$ezm" lib
+ez80-none-elf-ar t "$ezm/lib/libez80math.a"
 ```
 
-Compare [member hashes](THIRD-PARTY-NOTICES.md#ez80math-0110) rather than
-archive metadata, which may vary. To use your rebuild, copy
-`third_party/ez80math/lib/libez80math.a` to `lib/libez80math.a` in a working
-copy and repeat the clean build above. The consumer header is in `public/`;
-the library's own `include/` is for its standalone tests.
+Repeat the game builds above. Each variant recompiles consumers of a changed
+public header and links the archive directly from `$ezm/lib/`. Check the
+`LOAD` path in each map and the [member hashes](THIRD-PARTY-NOTICES.md#ez80math-0110).
+The library's own `include/` is for standalone tests. The historical copies
+in AGONZONE's `include/`, `lib/` and `third_party/ez80math/` are not build inputs.
 
 For the alternative C math paths, add `USE_EZ80MATH=0 FAST_PROJECTION=0`
 to the game build command. The second setting selects the `-c` build label.

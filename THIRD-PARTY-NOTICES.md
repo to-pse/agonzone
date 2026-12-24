@@ -35,12 +35,18 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 
 ## ez80math 0.1.10
 
-The optimized builds use the eZ80 ADL archive `lib/libez80math.a` (SHA-256
+The optimized builds use [ez80math 0.1.10](BUILD.md#rebuilding-ez80math-0110)
+at commit `51720a6d873b34acf9e1dd9f4d7477dafd3e70ad`. In that tree the
+reference `lib/libez80math.a` has SHA-256
+`984336cd765d4022dff2cfda998a43902003a6f2e69eede61ec59d5fedd21656`
+and `public/ez80math.h` has SHA-256
+`bba5b8e948f6afa666f083a59895232a106e5d089b7b480c481ac1a604f84f10`.
+
+The original AGONZONE v0.2.0 snapshot retains `lib/libez80math.a` (SHA-256
 `1380a6a89f1bf3ed386ab6f58a5a456f7e2538d0848b7a8730d7a6b62192146f`)
 and `include/ez80math.h` (SHA-256
 `478ff1b6dd26663816db583f1a6ba036338881a0128f76e1eb9e3a54e59b4e12`).
-The object files match a [rebuild](BUILD.md#rebuilding-ez80math-0110)
-from the included [0.1.10 sources](third_party/ez80math/):
+The two archives have different metadata but identical object files:
 
 | Archive member | Linked in both variants | SHA-256 of member |
 |---|---|---|
