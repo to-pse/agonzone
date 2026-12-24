@@ -34,6 +34,7 @@ static const char *script;
 static uint8_t (*arcade_key)(void);
 static uint8_t matrix[16];
 static uint16_t port=UINT16_MAX;
+static unsigned map_reads,stick_reads;
 static unsigned raster,plain;
 static uint8_t vars[0x38], token;
 static unsigned polls, requests;
@@ -180,22 +181,31 @@ uint8_t vdp_getKeyCode(void) {
     }
 }
 void resetJoysticks(void) {}
+uint8_t *mos_getkbmap(void) {
+    map_reads++;
+    return matrix;
+}
 uint16_t getJoystickButtons(void) {
+    stick_reads++;
     if(arcade_key) return port;
     if(menu_case) return menu_stick();
     if(tank_case==I_KEYS && game.state==GAME_OVER) {
         assert(score_script<22);
         /* Wait on each post-game table through the next page change. */
         if(score_script==15 || score_script==19) clock_ticks+=1200;
-        switch(++score_script) {
+        ++score_script;
+        matrix[12]=(score_script==6 || score_script==7 || score_script==22)?4:0;
+        matrix[7]=score_script==13?2:0;
+        switch(score_script) {
         case 1: case 2: case 11: case 19: case 20: return 0xdfff;
         case 4: return 0xfffd;
-        case 9: return 0xfffb;
-        case 15: case 16: case 18: return 0xefff;
+        case 9: return 0xfff7; /* selected port 1: down */
+        case 15: return 0xdfff;
+        case 16: case 18: return 0xefff;
         }
     }
     if(fire_case==F_INPUT && frame==10) return 0xdffd; /* J1 up + button 1 */
-    if(fire_case==F_INPUT && frame==14) return 0xefbb; /* J2 down + right + button 1 */
+    if(fire_case==F_INPUT && frame==14) return 0xdf77; /* J1 down + right + button 1 */
     if(hybrid==H_PLAY && frame==17) return 0xff7d; /* joystick 1: forward + right */
     if(hybrid==H_PLAY && (frame==7 || frame==14 || frame==18 || frame==21))
         return 0xffbe; /* joystick 2 held through renderer or scene change */

@@ -36,9 +36,15 @@ aspect on the command line. A benchmark with sound finally set to off is an erro
 
 ## Playing and saving scores
 
-Use the arrow keys or either joystick for movement, Space or button 1 to
-start and fire. The two ports and keyboard act on the same tank. Release fire
-and press again to restart from the score table. `Q` or `Esc` exits, including
+Press button 1 at the title, high scores or demo to start and select that
+joystick. If both joysticks start at once, port 1 wins. Space starts with
+the current port (initially port 1). The selection stays through respawns,
+automatic restarts, attract pages and demos. Each button held at start
+must be released before it can fire again.
+
+Use the arrow keys or the selected joystick for movement and initials,
+Space or button 1 to fire or confirm. The other joystick is ignored during
+play and initials entry. Button 2 is unused. `Q` or `Esc` exits, including
 during initials entry, where it cancels the unsaved entry.
 
 In PLAY, `Tab` pauses and resumes; release fire before resuming. `A` switches

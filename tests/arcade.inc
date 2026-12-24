@@ -179,6 +179,67 @@ static void arcade_images(void) {
 
 static unsigned scenario,stage,age;
 static uint32_t frozen;
+/* One joystick word per key sample, including a zero-step frame.
+ * A port already held on TITLE must not win against a fresh second port. */
+static uint8_t port_keys(void) {
+    static int z;
+    assert(map_reads==1 && stick_reads==frame);
+    memset(matrix,0,sizeof matrix);
+    port=UINT16_MAX;
+    if(frame>=2) assert(active_port==AV_JOY_2 && game.lives==START_LIVES);
+    if(frame>=2 && frame<=6) assert(!shot_busy(&shot) && !shot.pending);
+    switch(frame++) {
+    case 0: port=0xdfff; break;
+    case 1: assert(!game.lives); port=0xcfff; matrix[12]=4; break;
+    case 2: port=0xefff; matrix[12]=4; break;
+    case 3: port=0xcf7d; matrix[12]=4; break; /* port 1 moves and fires */
+    case 4: assert(!player.z && !player.yaw); port=0xeffe; break;
+    case 5: /* Port 2 up/right and keyboard down/left cancel. */
+        assert(player.z>0 && !player.yaw); z=player.z;
+        port=0xefbe; matrix[5]=matrix[3]=2; break;
+    case 6: /* Space re-arms independently of the held joystick. */
+        assert(player.z==z && !player.yaw); port=0xefff; matrix[12]=4;
+        player.clock=clock_ticks; /* no simulation step due at this sample */
+        break;
+    case 7: assert(shot.pending && !shot.active); break;
+    case 8: assert(shot.active && !shot.pending); return 'Q';
+    default: assert(0);
+    }
+    return 0;
+}
+
+static void check_ports(void) {
+    assert(active_port==AV_JOY_1);
+    arcade_key=port_keys;
+    char *args[]={"az","--statistics",option};
+    assert(!az_main(option?3:2,args) && !gp_pending && frame==9 && stick_reads==8);
+    assert(session.count.lo==6 && !session.errors);
+
+    /* Initials: only the current port and keyboard count as activity. */
+    Entry e={.name="AAA",.previous=16};
+    matrix[12]=0;
+    port=0xdf7d;
+    assert(!entry_tick(&e,read_buttons()) && e.idle==1);
+    port=0xfffe;
+    assert(!entry_tick(&e,read_buttons()) && !strcmp(e.name,"BAA"));
+    port=0xefff;
+    assert(!entry_tick(&e,read_buttons()) && e.position==1);
+
+    /* A Space start keeps port 2. Fire 2 cannot start or shoot. */
+    port=0x3fff;
+    assert(!start_pressed());
+    matrix[12]=4;
+    assert(start_pressed() && active_port==AV_JOY_2 && !read_buttons());
+    matrix[12]=0;
+    assert(!read_buttons());
+    port=0xcfff;
+    assert(start_pressed() && active_port==AV_JOY_1 && !read_buttons());
+    port=0xefff;
+    assert(!read_buttons());
+    port=0xcfff;
+    assert(read_buttons()==AV_INPUT_FIRE1 && active_port==AV_JOY_1);
+}
+
 static uint8_t input_keys(void) {
     memset(matrix,0,sizeof matrix);
     port=UINT16_MAX;
@@ -205,8 +266,8 @@ static uint8_t input_keys(void) {
     case 17: assert(arcade.active); break;
     case 18: port=0xff7d; break;
     case 19: assert(!arcade.active && arcade.used && !battle.controller); matrix[8]=2; break;
-    case 20: assert(arcade.active); port=0xffbe; break;
-    case 21: assert(!arcade.active); matrix[8]=2; matrix[3]=2; break;
+    case 20: assert(arcade.active); port=0xefbe; break; /* inactive joystick */
+    case 21: assert(arcade.active); matrix[8]=2; matrix[3]=2; break;
     case 22: assert(!arcade.active); break;
     case 23: matrix[8]=2; break;
     case 24: assert(arcade.active); matrix[12]=4; break;
@@ -224,8 +285,9 @@ static uint8_t demo_keys(void) {
             assert(terrain.seed==230 && !arcade.active && !arcade.used && !games_started);
             assert(!shot_busy(&shot) && !game.score && game.high==highscores[0].score);
             assert(!player.x && !player.z && !player.yaw && !impacts.live && !battle.dead);
-            if(!age++) { matrix[12]=4; return 0; }
-            assert(game.release && !shot_busy(&shot));
+            assert(active_port==(scenario==2?AV_JOY_2:AV_JOY_1));
+            if(!age++) return 0; /* keep the original start source down */
+            assert(arcade.start_fire && !shot_busy(&shot));
             return 'q';
         }
         assert(!session.count.lo && !sd_writes);
@@ -310,6 +372,7 @@ static uint8_t score_exit(void) {
 
 static void eligibility(void) {
     mode=FULL;
+    keymap=av_mos_input_init();
     hs_load();
     arcade_key=score_exit;
     for(unsigned k=0;k<5;k++) {
@@ -416,7 +479,7 @@ static uint8_t cycle_keys(void) {
         }
         clock_ticks+=1198;
     } else {
-        assert(!arcade.armed && !games_started && !previous_seed && !fixed_seed);
+        assert(arcade.start_fire==START_SPACE && !games_started && !previous_seed && !fixed_seed);
         assert(terrain.seed==(stage?1:42));
         if(clock_ticks-arcade.start>=3600) stage++;
     }
@@ -453,6 +516,7 @@ static void check_arcade(const char *test) {
     hybrid=H_SCENES;
     vars[0x37]=254;
     if(!strcmp(test,"stats")) { check_statistics(); return; }
+    if(!strcmp(test,"ports")) { check_ports(); return; }
     if(!strcmp(test,"targets")) { auto_cases(); return; }
     if(!strcmp(test,"routes")) { auto_routes(); return; }
     if(!strcmp(test,"scores")) { eligibility(); return; }
@@ -494,11 +558,13 @@ static void check_arcade(const char *test) {
         assert(!session.pending && !gp_pending && !session.errors);
     } else if(!strncmp(test,"cycles",6)) {
         arcade_key=cycle_keys;
+        active_port=AV_JOY_2;
         matrix[12]=4;
         clock_ticks=UINT32_MAX-2500;
         int fallback=test[6]=='r';
         if(fallback) length[OBJ_IDS]=9;
         assert(launch()==fallback && !session.count.lo && !sd_writes && !live);
+        assert(active_port==AV_JOY_2);
         assert(!gp_pending && !sound_setup.tried && mode==(fallback?FULL:FULL_P));
     } else if(!strncmp(test,"fixed",5)) {
         int diag=test[5]=='d',resident=test[5]=='p';
@@ -548,7 +614,9 @@ static void check_arcade(const char *test) {
             int live_game=!strcmp(test,"live");
             if(live_game) args[3]="--sound";
             arcade_key=live_game?live_keys:restart_keys;
+            active_port=AV_JOY_2;
             assert(!az_main(option?8:7,args) && age>=120 && !sd_writes);
+            assert(active_port==AV_JOY_2);
             assert(session.count.lo==flips && session.longest<120);
             if(live_game) { assert(flips>450); check_audio_clean(); }
         } else {

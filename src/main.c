@@ -5,7 +5,7 @@
 #include <string.h>
 #include <agon/mos.h>
 #include <agon/vdp.h>
-#include <agon/joystick.h>
+#include <agonvec/mos_input.h>
 #include "wireframe.h"
 #include "gameplay.h"
 #include "highscore.h"
@@ -49,7 +49,7 @@ static struct {
 static struct {
     AutoPlayer driver;
     uint32_t start;
-    uint8_t demo,index,disabled,active,used,diagnostic,paused,held,neutral,refresh,armed;
+    uint8_t demo,index,disabled,active,used,diagnostic,paused,held,neutral,refresh,start_fire;
 } arcade;
 static Battle battle;
 static Game game;
@@ -319,7 +319,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     vdp_define_colour(2,255,80,255,80); vdp_define_colour(3,255,255,255,255);
     hud_compile();
     bg_compile();
-    resetJoysticks();
+    keymap=av_mos_input_init();
     if(!BENCH_ACTIVE && play!=START_TITLE) while(vdp_getKeyCode()) {}
     /* Finish ownership checks and the upload fence before the first frame.
      * select_mode may have fallen back to FULL-R; keep the requested ack. */
@@ -341,7 +341,10 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         if(options.automatic) {
             menu_key=AUTO_RESTART;
             if(!BENCH_ACTIVE) arcade.neutral=read_buttons();
-        } else menu_key=attract(1,-1,0);
+        } else {
+            arcade.start_fire=START_ALL; /* First sample establishes held sources. */
+            menu_key=attract(1,-1,0);
+        }
     }
 #ifndef AGONZONE_RELEASE_BUILD
     snprintf(hud,sizeof hud,"%s G:path 2 CPU 3 VDP 4 BUF Q",names[mode]);
@@ -396,10 +399,9 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         int pause=0,demo_fire=0;
         if(real && !quit && !BENCH_ACTIVE) {
             unsigned edges=button_edges();
-            unsigned buttons=read_buttons();
+            unsigned buttons=arcade.demo?0:read_buttons();
             if(arcade.demo) {
-                if(!(buttons&16)) arcade.armed=1;
-                else demo_fire=arcade.armed;
+                demo_fire=start_pressed();
                 if(key!='g' && key!='G') key=0;
             } else if(game.state!=GAME_OVER) {
                 manual=manual_control(buttons);

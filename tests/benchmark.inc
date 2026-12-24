@@ -116,7 +116,9 @@ static void check_bench(const char *test) {
         char *args[]={"az",full?"--benchmark=full":fast_play?"--benchmark=quick":"--benchmark",
                       widescreen?"--aspect=16:9":"--aspect=4:3","--auto=off","--report",
                       "--diag","--sound","--highscore","--seed=1"};
+        active_port=AV_JOY_2;
         int status=az_main(8+restart,args);
+        assert(active_port==AV_JOY_2 && !stick_reads);
         assert(!gp_pending && !opened && !sd_opens && !sd_writes && !live && !bg_live && !radar_live && !tank_live);
         if(deny_create) assert(status && !csv_len);
         else if(short_write) assert(status && csv_len>sizeof suite_header && csv_data[csv_len-1]!='\n');

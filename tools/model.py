@@ -377,6 +377,10 @@ try:
                 write(r["sp"] + 18, x, 4)
                 write(r["sp"] + 26, z, 4)
                 write(r["sp"] + 30, yaw, 1)
+        if nm == "_mos_getkbmap":
+            r["hl"] = 0xB0200  # live, all keys released
+            pc = pop()
+            continue
         if nm.startswith("_vdp") or nm in ("_resetJoysticks", "_getJoystickButtons"):
             r["hl"] = 65535 if nm == "_getJoystickButtons" else 0
             put("a", 0)

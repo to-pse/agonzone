@@ -221,11 +221,3 @@ static int score_packet(const uint8_t *p,unsigned n) {
     }
     return 1;
 }
-
-uint8_t vdp_getKeyMap(uint8_t index) {
-    if(arcade_key) return matrix[index];
-    if(menu_case==3 && index==12 && menu_step>=8) return 4;
-    if(index==12 && (score_script==6 || score_script==7 || score_script==22)) return 4;
-    if(index==7 && score_script==13) return 2;
-    return 0;
-}

@@ -24,6 +24,10 @@ The following work from AGONOIDS carries the same copyright and license:
 These adaptations were made for AGONZONE in December 2026 (13–21 December)
 by Tobias Erichsen. They are distributed under GPL-3.0-or-later.
 
+The start-source selection and release gate in `src/input.inc` also
+adapt AGONOIDS [commit 2ead3a65](https://github.com/to-pse/agonoids/tree/2ead3a65754c5265c04e137f5707a9c37c54ee10)
+`src/main.c` (24 December 2026, same copyright and license).
+
 The landscape, vehicle meshes and synthesized effects are project work.
 Historical arcade references informed game mechanics. No Atari ROMs, source
 files, artwork or recordings are bundled. The AGONZONE name has undergone
@@ -36,13 +40,14 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 ## AGONVEC 0.1.4
 
 Both builds compile `src/cli.c`, `src/clock.c`, `src/decimal.c`, `src/config.c`,
-`src/mos_env.c` and `src/mos_lookup.asm` from
+`src/input_adl.asm`, `src/mos_env.c` and `src/mos_lookup.asm` from
 [AGONVEC](BUILD.md#build-from-the-source-snapshot) with its public headers.
+The host fixture uses `src/input.c`.
 Development also uses `src/benchmark.c`, `include/agonvec/benchmark_run.h`,
 `src/benchmark_csv.c`, `src/csv.c`, `src/csv_wide.c`, `src/csv_ratio.c`,
 `src/report_meta.c`, `src/report_platform.c` and the AGONZONE field order
 from `tests/adl/az.c`.
-Copyright (C) 2026 agonvec contributors; CLI, clock and decimal sources
+Copyright (C) 2026 agonvec contributors; CLI, clock, decimal and C input sources
 Copyright (C) 2026 Tobias Erichsen.
 [GNU GPL version 3 or later](LICENSE).
 

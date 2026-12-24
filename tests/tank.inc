@@ -16,6 +16,7 @@ static uint8_t tank_key(void) {
     assert(i<100);
     if(tank_case>=Z_P) return i?'Z':0;
     if(tank_case==I_KEYS) {
+        if(i>=4) assert(active_port==AV_JOY_2); /* Fire 1, then Space on the next table */
         if(i==1) return 'R';
         if(i==2 || i==6) {
             if(i==2) game.score=game.high=54000;

@@ -5,13 +5,15 @@ static uint8_t menu_input(void) {
     static const unsigned advance[]={8,1186,0,1198,1198,0,0,0};
     static const unsigned images[]={1,2,3,4,5,6,6,6};
     if(game.lives) {
-        assert(menu_step>=8 && !shot_busy(&shot) && game.release);
+        assert(menu_step>=8 && !shot_busy(&shot) && arcade.start_fire);
+        assert(active_port==(menu_case==2?AV_JOY_2:AV_JOY_1));
         return frame++?'q':menu_case==3?' ':0;
     }
     assert(menu_step<8 && !enemy.ai.age && !game.score && !shot.active);
     assert(score_frames==images[menu_step]);
     clock_ticks+=advance[menu_step];
     ++menu_step;
+    if(menu_case==3 && menu_step>=8) matrix[12]=4;
     return menu_step==1?'R':0;
 }
 

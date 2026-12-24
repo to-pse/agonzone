@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := cli clock config mos_env
+override AGONVEC_MODULES := cli clock config input mos_env
 ifeq ($(BUILD),development)
 override AGONVEC_MODULES += benchmark benchmark_csv
 META := $(OBJDIR)/meta
@@ -115,6 +115,7 @@ $(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
 $(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_HEADERS)/version.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(AV_HEADERS)/cli.h
 $(OBJDIR)/gameplay.o $(OBJDIR)/agonvec/clock.o: $(AV_HEADERS)/clock.h
+$(OBJDIR)/main.o: $(addprefix $(AV_HEADERS)/,input.h mos_input.h clock.h)
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/config.o: $(AV_HEADERS)/config.h $(AV_HEADERS)/env.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/mos_env.o: $(AV_HEADERS)/mos_env.h $(AV_HEADERS)/env.h
 $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/decimal.o: $(AV_HEADERS)/decimal.h
@@ -144,7 +145,7 @@ ifeq ($(BUILD),development)
 GAME_INPUTS := Makefile tools/benchmark_build.py $(GAME_SOURCES) $(GAME_HEADERS) $(GAME_INCLUDES)
 AV_INPUTS := mk/agonvec.mk tools/report_build.py $(patsubst $(AGONVEC_ROOT)/%,%,$(AGONVEC_SOURCES)) \
   src/mos_lookup.h src/csv_mos.h src/csv_wide.h \
-  $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run version))
+  $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run mos_input version))
 RT_INPUTS := runtime.mk sources.mk linker.conf src/setflag.asm startup/crt0.src \
   startup/arg_processing.c startup/static_exit.c src/textformat.c src/lib/libc/console_input.h \
   $(RT_SOURCES) $(patsubst $(RT_ROOT)%,%,$(RT_HEADERS))

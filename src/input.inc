@@ -1,11 +1,14 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
+static const volatile uint8_t *keymap;
+static uint8_t active_port=AV_JOY_1;
+
 enum { AUTO_KEY=1, DIAG_KEY=2, PAUSE_KEY=4 };
 static unsigned button_edges(void) {
-    unsigned buttons=((vdp_getKeyMap(8)&2)?AUTO_KEY:0) |
-                     ((vdp_getKeyMap(6)&4)?DIAG_KEY:0) |
-                     ((vdp_getKeyMap(12)&1)?PAUSE_KEY:0);
+    unsigned buttons=((keymap[8]&2)?AUTO_KEY:0) |
+                     ((keymap[6]&4)?DIAG_KEY:0) |
+                     ((keymap[12]&1)?PAUSE_KEY:0);
     unsigned edge=buttons&~arcade.held;
     arcade.held=buttons;
     if(edge&DIAG_KEY) {
@@ -15,20 +18,40 @@ static unsigned button_edges(void) {
     return edge;
 }
 
-/* Keyboard and both joystick ports share the direction/fire bits in
- * PLAY, attract mode and initials entry. */
+/* AGONOIDS I09/I17: detect each start source independently. The last
+ * attract sample becomes the mask of held sources on entry to PLAY. */
+enum { START_JOY1=1, START_JOY2=2, START_SPACE=4, START_ALL=7 };
+static uint8_t start_buttons(const av_input_sample *s) {
+    return ((s->joy1&AV_INPUT_FIRE1)?START_JOY1:0) |
+           ((s->joy2&AV_INPUT_FIRE1)?START_JOY2:0) |
+           ((s->keys&AV_INPUT_FIRE1)?START_SPACE:0);
+}
+
+static int start_pressed(void) {
+    av_input_sample sample;
+    av_mos_input_read(&sample,keymap);
+    uint8_t fire=start_buttons(&sample);
+    uint8_t edge=fire&~arcade.start_fire;
+    arcade.start_fire=fire;
+    if(edge&START_JOY1) active_port=AV_JOY_1;
+    else if(edge&START_JOY2) active_port=AV_JOY_2;
+    return edge!=0;
+}
+
 static unsigned read_buttons(void) {
-    uint16_t j=getJoystickButtons();
-    return ((joystick1_UP(j) || joystick2_UP(j) || (vdp_getKeyMap(7)&2))?1:0) |
-           ((joystick1_DOWN(j) || joystick2_DOWN(j) || (vdp_getKeyMap(5)&2))?2:0) |
-           ((joystick1_LEFT(j) || joystick2_LEFT(j) || (vdp_getKeyMap(3)&2))?4:0) |
-           ((joystick1_RIGHT(j) || joystick2_RIGHT(j) || (vdp_getKeyMap(15)&2))?8:0) |
-           ((joystick1_BUTTON1(j) || joystick2_BUTTON1(j) || (vdp_getKeyMap(12)&4))?16:0);
+    av_input_sample sample;
+    av_mos_input_read(&sample,keymap);
+    unsigned buttons=av_input_union(&sample,active_port)&(AV_INPUT_DIRECTIONS|AV_INPUT_FIRE1);
+    if(arcade.start_fire) {
+        unsigned sources=START_SPACE|(active_port==AV_JOY_1?START_JOY1:START_JOY2);
+        if(!(av_input_gate(&arcade.start_fire,start_buttons(&sample))&sources))
+            buttons&=~AV_INPUT_FIRE1;
+    }
+    return buttons;
 }
 
 static Control manual_control(unsigned buttons) {
-    arcade.neutral&=buttons;
-    buttons&=~arcade.neutral;
+    buttons=av_input_gate(&arcade.neutral,buttons);
     return (Control){!!(buttons&1)-!!(buttons&2),!!(buttons&8)-!!(buttons&4),
                      !!(buttons&16)};
 }

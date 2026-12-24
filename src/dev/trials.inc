@@ -95,15 +95,14 @@ static unsigned trial_key(unsigned key,int start_pair) {
 /* Read the legacy WASD camera and preview bindings only outside real PLAY. */
 static Control test_control(unsigned key,int locked) {
     int left,right,forward,backward;
-    uint16_t j=getJoystickButtons();
-    if(locked) j=UINT16_MAX;
-    uint16_t j2=(uint16_t)((j<<1)|0x5555u);
-    left=joystick1_LEFT(j)||joystick1_LEFT(j2)||key=='a'||key=='A';
-    right=joystick1_RIGHT(j)||joystick1_RIGHT(j2)||key=='d'||key=='D';
-    forward=joystick1_UP(j)||joystick1_UP(j2)||key=='w'||key=='W';
-    backward=joystick1_DOWN(j)||joystick1_DOWN(j2)||key=='s'||key=='S';
-    return (Control){forward-backward,right-left,
-                     joystick1_BUTTON1(j)||joystick2_BUTTON1(j)||key==' '};
+    av_input_sample sample;
+    av_mos_input_read(&sample,keymap);
+    unsigned j=locked?0:active_port==AV_JOY_1?sample.joy1:sample.joy2;
+    left=(j&AV_INPUT_LEFT)||key=='a'||key=='A';
+    right=(j&AV_INPUT_RIGHT)||key=='d'||key=='D';
+    forward=(j&AV_INPUT_UP)||key=='w'||key=='W';
+    backward=(j&AV_INPUT_DOWN)||key=='s'||key=='S';
+    return (Control){forward-backward,right-left,(j&AV_INPUT_FIRE1)||key==' '};
 }
 
 static void test_step(int preview,int trial,unsigned steps,Control input) {

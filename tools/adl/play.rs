@@ -110,8 +110,8 @@ fn main() {
             | sym::vdp_set_pixel_coordinates
             | sym::vdp_define_colour
             | sym::vdp_flush_drawing_commands
-            | sym::resetJoysticks
-            | sym::vdp_getKeyMap => {}
+            | sym::resetJoysticks => {}
+            sym::mos_getkbmap => result = 0xb0200, // live, all keys released
             sym::getJoystickButtons => result = 65535,
             sym::getsysvar_cursorX => result = cursor % 80,
             sym::getsysvar_cursorY => result = cursor / 80,

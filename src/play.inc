@@ -83,7 +83,6 @@ static void begin_play(unsigned reason) {
     } else {
         if(!arcade.active) arcade.neutral=0;
         play_start();
-        game.release=reason!=AUTO_RESTART;
     }
 }
 

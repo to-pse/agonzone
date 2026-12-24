@@ -55,9 +55,11 @@ must be writable for generated objects and the archive.
 Place **AGONVEC 0.1.4** (reference commit
 `7d828587c3738b5e58cc4e84a714d850883d091c`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `cli`, `clock`, `config` and `mos_env` through `mk/agonvec.mk`, which also
+selects `cli`, `clock`, `config`, `input` and `mos_env` through `mk/agonvec.mk`, which also
 selects `decimal`. Each variant builds its own C and assembly objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
+Both target builds use `input_adl.asm` with the live MOS keyboard map.
+The host fixture uses the equivalent `input.c` decoder.
 Only Development selects `benchmark` and `benchmark_csv`. The former enables
 optional values for `--benchmark` and supplies the PLAY step controller.
 The latter brings in `csv`, `csv_wide`, `report_meta` and `report_platform`.
@@ -188,10 +190,12 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
-    "$av/src/config.c" "$av/src/clock.c" "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
+    "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
+    "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
     "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \
     "$av/src/report_meta.c" "$av/src/report_platform.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
+"$work/frame" arcade-ports --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
 "$work/frame" bench-names --aspect=16:9

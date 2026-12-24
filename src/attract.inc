@@ -40,7 +40,7 @@ static void title_frame(unsigned n,uint8_t angle,int super) {
 /* Return zero for a fresh start press, or forward a diagnostic/quit key.
  * A held button stays disarmed across page changes and renderer switches. */
 static unsigned attract(int title,int rank,int failed) {
-    int released=0;
+    if(!title) arcade.start_fire=START_ALL; /* Ignore the initials confirmation. */
     int page=title?0:-1;
     unsigned previous=0;
 #ifndef AGONZONE_RELEASE_BUILD
@@ -60,8 +60,7 @@ static unsigned attract(int title,int rank,int failed) {
             previous=k;
             button_edges();
             if(k==27 || k=='Q') return k;
-            if(!(read_buttons()&16)) released=1;
-            else if(released) return 0;
+            if(start_pressed()) return 0;
             DEV_ONLY(if(k && strchr("WCYUJKLHMIZXN9TOVBP02345678",k)) return k;)
             if(edge=='F') variant=(variant+1)%VARIANTS;
             if(edge=='R') battle.disabled^=1;
@@ -74,10 +73,7 @@ static unsigned attract(int title,int rank,int failed) {
             }
             uint32_t age=getsysvar_time()-start;
             if(age>=PAGE_TICKS) {
-                if(++page==4) {
-                    arcade.armed=released;
-                    return DEMO_START;
-                }
+                if(++page==4) return DEMO_START;
                 rank=-1;
                 failed=0;
                 break;
