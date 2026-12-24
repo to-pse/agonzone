@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := audio_external cli clock config input mos_env resident_group scorestore text_relative vdp
+override AGONVEC_MODULES := audio_external cli clock config input mos_env resident_group rng16 scorestore text_relative vdp
 ifeq ($(BUILD),development)
 override AGONVEC_MODULES += audio_diagnostics benchmark benchmark_csv
 META := $(OBJDIR)/meta
@@ -38,8 +38,8 @@ ifeq ($(BUILD),development)
 AGONVEC_CPPFLAGS += -I$(META)
 endif
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
-ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.9")
-$(error AGONVEC 0.1.9 required)
+ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.10")
+$(error AGONVEC 0.1.10 required)
 endif
 
 include $(shell agondev-config --makefile)
@@ -115,6 +115,7 @@ $(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
 $(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_HEADERS)/version.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(AV_HEADERS)/cli.h
 $(OBJDIR)/gameplay.o $(OBJDIR)/agonvec/clock.o: $(AV_HEADERS)/clock.h
+$(OBJDIR)/main.o $(OBJDIR)/gameplay.o $(OBJDIR)/agonvec/rng16_adl.o: $(AV_HEADERS)/rng16.h
 $(OBJDIR)/main.o: $(addprefix $(AV_HEADERS)/,input.h mos_input.h)
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/audio_external.o: $(addprefix $(AV_HEADERS)/,audio_external.h audio.h vdp.h clock.h)
 $(OBJDIR)/agonvec/audio_external.o: $(AGONVEC_ROOT)/src/audio_internal.h

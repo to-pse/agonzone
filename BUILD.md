@@ -52,17 +52,18 @@ Place the complete **ez80math 0.1.10** source tree (reference commit
 in `public/ez80math.h` and run the library's `lib` target. The library tree
 must be writable for generated objects and the archive.
 
-Place **AGONVEC 0.1.9** (reference commit
-`9d3bed77dcdaa34454c20c87487bb7b588ba9efc`) at `../agonvec` or export
+Place **AGONVEC 0.1.10** (reference commit
+`03bac7adcc1f85eb8a4731178ea8afd211fd3d41`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
 selects `audio_external`, `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
-`scorestore`, `text_relative` and `vdp` through
+`rng16`, `scorestore`, `text_relative` and `vdp` through
 `mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
 `scorestore.c` pre-includes `include/score_io.h` to remember read errors
 even when a fallback file loads. Each variant builds its own objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
-Both target builds use `input_adl.asm` with the live MOS keyboard map.
-The host fixture uses the equivalent `input.c` decoder.
+Both target builds use `input_adl.asm` with the live MOS keyboard map
+and `rng16_adl.asm` for the one-word random streams. The host fixture
+uses the portable `input.c` and `rng16.c` implementations.
 Both use the [measured VDP fences](docs/VDP.md#one-outstanding-frame)
 with a coherent 32-bit MOS clock.
 `resident_group` links the shared `resident_io` once and enables cursor
@@ -222,13 +223,16 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     "$work/audio_external.o" "$work/resident_group.o" "$av/src/resident_io.c" \
     "$av/src/text_relative.c" "$av/src/text.c" "$av/src/plot.c" \
     "$av/src/display.c" "$av/src/font.c" \
-    "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
+    "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" "$av/src/rng16.c" \
     "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
     "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \
     "$av/src/report_meta.c" "$av/src/report_platform.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
 "$work/frame" arcade-ports --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
+for t in wld-repeat wld-options sky-motion arcade-seeds arcade-variable bench-restart; do
+    "$work/frame" "$t" --aspect=4:3
+done
 "$work/frame" scores-files --aspect=16:9
 for t in setup unit boundary cursor late listen fail timeout life sync mismatch; do
     "$work/frame" "sound-$t" --aspect=4:3

@@ -60,11 +60,7 @@ static void bg_reset(void) {
 }
 
 static unsigned bg_random(void) {
-    unsigned x=volcano.rng;
-    x^=(x<<7)&0xffff;
-    x^=x>>9;
-    x^=(x<<8)&0xffff;
-    return volcano.rng=x;
+    return av_rng16_next(&volcano.rng);
 }
 
 /* Even the longest flight ends before x or y can exceed signed byte range. */

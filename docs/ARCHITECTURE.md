@@ -41,6 +41,12 @@ only the final position can miss a crossing. [Impacts](../src/impact.c)
 use a bounded pool. Radar advances every four steps, including intermediate
 poses when several steps share one frame.
 
+[Play](../src/play.inc) derives separate 16-bit streams with `world_stream()`.
+AGONVEC `av_rng16_next()` advances only the word passed to it. Gameplay
+uses the high byte; the [volcano](../src/panorama.inc) uses the full word.
+Keep the draw order and masks at each call site so a fixed seed reproduces
+the same decisions. Regenerating a world cell uses `world_mix()` directly.
+
 ## A moving window on the world
 
 The 9×9 ring caches cells 480 units apart. `world_query()` uses the local

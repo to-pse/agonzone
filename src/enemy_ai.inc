@@ -36,13 +36,8 @@ uint8_t enemy_bearing(int dx,int dz,uint8_t current) {
     return (uint8_t)(dx<0?0-k:k);
 }
 
-/* xorshift16 (7,9,8), high byte after all three 16-bit updates. */
 static uint8_t random_byte(uint16_t *seed) {
-    unsigned v=*seed;
-    v^=(v<<7)&65535u;
-    v^=v>>9;
-    *seed=(uint16_t)(v^(v<<8));
-    return *seed>>8;
+    return av_rng16_next(seed)>>8;
 }
 
 static void ai_choose(Enemy *e,const Player *p,EnemyStats *stats,const Game *g) {

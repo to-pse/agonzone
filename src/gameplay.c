@@ -3,6 +3,7 @@
 #include "gameplay.h"
 #include "wireframe.h"
 #include <agonvec/clock.h>
+#include <agonvec/rng16.h>
 #include <stddef.h>
 
 #ifndef AGONZONE_RELEASE_BUILD

@@ -49,6 +49,11 @@ static void world_repeat(void) {
     seeded_game(42);
     world_opponent(&terrain,&enemy,&player);
     assert(ai==enemy.ai.rng);
+
+    /* A folded zero is normalized at derivation, never during a draw. */
+    assert(world_stream(9428,2)==1); /* world_mix yields 0xa048a048 */
+    volcano.rng=0;
+    assert(!bg_random() && !volcano.rng);
 }
 
 static unsigned world_image(void) {
@@ -183,6 +188,13 @@ static void world_options(void) {
     unsigned a=terrain.seed;
     play_start();
     assert(a && terrain.seed && a!=terrain.seed && games_started==2);
+
+    /* Next sample and start counter are both 1: the mix input is zero. */
+    clock_ticks=UINT32_MAX;
+    games_started=0;
+    previous_seed=65535;
+    play_start();
+    assert(terrain.seed==1 && previous_seed==1 && games_started==1);
 }
 
 static void check_world(const char *test) {
