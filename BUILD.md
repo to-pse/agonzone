@@ -54,8 +54,9 @@ must be writable for generated objects and the archive.
 Place **AGONVEC 0.1.4** (reference commit
 `7d828587c3738b5e58cc4e84a714d850883d091c`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `cli` through `mk/agonvec.mk`, which also selects `decimal`.
-Each variant builds both objects under its own `agonvec/` object directory.
+selects `cli`, `config` and `mos_env` through `mk/agonvec.mk`, which also
+selects `decimal`. Each variant builds its own C and assembly objects under
+`agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
 Only Development enables optional CLI values for `--benchmark`.
 
 Run `make` from the AGONZONE root for the default Release build. For clean builds:
@@ -146,8 +147,8 @@ python3 gameplay/g11_motor.py --check
 
 For the integrated fixture, keep the same shell and use the add-on headers
 *after* the host system headers. The fixture includes `main.c` itself,
-uses the Development CLI and provides simulated input, timing, storage and
-VDP responses.
+uses the Development CLI and config resolver, and simulates a missing MOS
+aspect variable, input, timing, storage and VDP responses.
 
 ```sh
 rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
@@ -159,7 +160,7 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
-    -lm -o "$work/frame"
+    "$av/src/config.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
@@ -194,7 +195,8 @@ runbin agonzone.bin --benchmark=motor
 
 Benchmarks require sound enabled. They control Auto-Play, disable live
 diagnostics and scores, collect statistics and replace any `--report` request
-with a suite CSV. Aspect applies throughout; `--seed` affects only the
+with a suite CSV. Suites ignore `AgonVec$Aspect` and use 4:3 unless
+`--aspect` is specified. Aspect applies throughout; `--seed` affects only the
 3,600-step PLAY run (default 42). `Q` or `Esc` aborts. Check `Benchmark OK`,
 the printed CSV path, expected row count, row statuses and GP errors. Reject
 aborted, incomplete or failed runs.

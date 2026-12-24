@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := cli
+override AGONVEC_MODULES := cli config mos_env
 include $(AGONVEC_DIR)/mk/agonvec.mk
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
 ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.4")
@@ -101,13 +101,20 @@ CFLAGS += -DAGONZONE_PROJECTION_TEST
 endif
 
 # The SDK has already expanded the link prerequisites for the game objects.
-AGONVEC_OBJS := $(patsubst $(AGONVEC_ROOT)/src/%.c,$(OBJDIR)/agonvec/%.o,$(AGONVEC_SOURCES))
+AGONVEC_OBJS := $(patsubst $(AGONVEC_ROOT)/src/%,$(OBJDIR)/agonvec/%.o,$(basename $(AGONVEC_SOURCES)))
 OBJS += $(AGONVEC_OBJS)
 $(LINKBINARY): $(AGONVEC_OBJS)
 AV_USERS := $(OBJDIR)/main.o $(AGONVEC_OBJS)
 $(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
 $(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_HEADERS)/version.h
-$(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(addprefix $(AV_HEADERS)/,cli.h config.h env.h)
-$(AGONVEC_OBJS): $(AV_HEADERS)/decimal.h $(RT_HEADERS)
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(AV_HEADERS)/cli.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/config.o: $(AV_HEADERS)/config.h $(AV_HEADERS)/env.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/mos_env.o: $(AV_HEADERS)/mos_env.h $(AV_HEADERS)/env.h
+$(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/decimal.o: $(AV_HEADERS)/decimal.h
+$(OBJDIR)/agonvec/mos_env.o: $(AGONVEC_ROOT)/src/mos_lookup.h
+$(OBJDIR)/agonvec/mos_lookup.o: $(INCLUDEDIR)/agon/mos.inc
+$(AGONVEC_OBJS): $(RT_HEADERS)
 $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.c
 	$(V)$(CC) $(CFLAGS) $< -c -o $@
+$(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.asm
+	$(V)$(ASM) -march=ez80+full -I $(INCLUDEDIR) $< -o $@

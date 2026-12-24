@@ -12,7 +12,7 @@ valid value. An invalid option stops parsing with an error.
 |---|---|---|
 | `--help` | | Print the build's help and exit immediately. |
 | `--version` | | Print version and build type and exit immediately. |
-| `--aspect=4:3` / `--aspect=16:9` | 4:3 | Use square pixels or compensate for a display stretched to 16:9. The video mode stays the same. |
+| `--aspect=4:3` / `--aspect=16:9` | `AgonVec$Aspect`, then 4:3 | Use square pixels or compensate for a display stretched to 16:9. The video mode stays the same. |
 | `--seed=N` | variable | Decimal 1–65535. Start each new game with the same seed. The attract demo uses its own seeds. |
 | `--auto=off` / `--auto=full` | off | Start at the title or go straight into repeating Auto-Play. |
 | `--sound` / `--no-sound` | on | Enable or mute game audio. Muting also silences the demo. |
@@ -22,10 +22,17 @@ valid value. An invalid option stops parsing with an error.
 | `--statistics` | off | Print session statistics on exit without writing a CSV. |
 | `--report` | off | Enable statistics and request a session CSV on exit. |
 
+For interactive starts on MOS 3.0 or later, use `SET AgonVec$Aspect 16:9`
+or `SET AgonVec$Aspect 4:3` at the MOS prompt to set the default.
+`--aspect=4:3` or `--aspect=16:9` overrides that setting. Only the exact
+strings `4:3` and `16:9` are accepted from MOS. Missing, empty, invalid or
+unreadable values fall back to 4:3. Use `UNSET AgonVec$Aspect` to clear it.
+
 **Development only:** `--benchmark` and `--benchmark=quick` select Quick.
 `--benchmark=full`, `--benchmark=sound` and `--benchmark=motor` select
 the other [benchmark profiles](BUILD.md#benchmarks). Release rejects all five
-forms. A benchmark with sound finally set to off is an error.
+forms. Suites ignore the MOS setting and use 4:3 unless you specify an
+aspect on the command line. A benchmark with sound finally set to off is an error.
 
 ## Playing and saving scores
 

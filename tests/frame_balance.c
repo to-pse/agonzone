@@ -73,6 +73,12 @@ static int fail_poll(void) {
     return fault && (variant==ACK_ASYNC?failed:requests==3 && !fail_at);
 }
 uint8_t *mos_sysvars(void) { return vars; }
+av_env_status av_mos_env_read(void *ctx,const char *name,char *dst,size_t capacity) {
+    (void)ctx;
+    assert(!strcmp(name,"AgonVec$Aspect") && capacity);
+    dst[0]='\0';
+    return AV_ENV_MISSING;
+}
 uint32_t getsysvar_time(void) {
     if(phase==8) {
         /* Leave the old byte in place for one whole polling batch. */

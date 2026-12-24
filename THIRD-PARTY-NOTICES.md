@@ -35,7 +35,8 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 
 ## AGONVEC 0.1.4
 
-Both builds compile `src/cli.c` and `src/decimal.c` from
+Both builds compile `src/cli.c`, `src/decimal.c`, `src/config.c`,
+`src/mos_env.c` and `src/mos_lookup.asm` from
 [AGONVEC](BUILD.md#build-from-the-source-snapshot) with its public headers.
 Copyright (C) 2026 agonvec contributors; CLI and decimal sources
 Copyright (C) 2026 Tobias Erichsen.
@@ -85,12 +86,17 @@ implementation from [AGONOIDS v0.2.1](https://github.com/to-pse/agonoids/blob/f5
 Copyright (c) 2026 Tobias Erichsen. Retain the [MIT notice](LICENSES/MIT.txt).
 This file is licensed separately from the GPL code above.
 
+Both builds also link `src/indcall_iy.asm` from
+[AGONRUNTIME-ADDON 0.1.5](BUILD.md#build-from-the-source-snapshot).
+This independent `__indcall` helper uses IY for the MOS callback.
+Copyright (c) 2026 Tobias Erichsen. Retain the [MIT notice](LICENSES/MIT.txt).
+
 ## agondev v0.23 runtime
 
 The [v0.23 SDK](https://github.com/AgonPlatform/agondev/releases/tag/v0.23)
 is an external build dependency. Both configurations use the local
 `libagon.a` built from the subset of [commit 43b66c1](https://github.com/AgonPlatform/agondev/tree/43b66c104c5b99a3048a4905f6dd8c8e1f8d2af3/src/lib)
-and the MIT integer formatter. Development selects 116 members,
+and the MIT additions above. Development selects 117 members,
 Release 114. Four more objects are linked directly in each build.
 
 The [maintainer's clarification](https://github.com/AgonPlatform/agondev/issues/59#issuecomment-7671949799)

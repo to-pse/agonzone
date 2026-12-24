@@ -1,6 +1,14 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include <agonvec/cli.h>
+#include <agonvec/config.h>
+#include <agonvec/mos_env.h>
+
+/* The resolver also requests platform metadata. Only read the display setting. */
+static av_env_status aspect_env(void *ctx,const char *name,char *dst,size_t capacity) {
+    if(strcmp(name,"AgonVec$Aspect")) return AV_ENV_UNSUPPORTED;
+    return av_mos_env_read(ctx,name,dst,capacity);
+}
 
 /* All handlers update the caller's scratch copy, never the running game. */
 #define CLI_FLAG(handler,name,field,enabled) \

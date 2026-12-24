@@ -1103,20 +1103,29 @@ int main(int argc,char **argv) {
                  );
             return 0;
         case AV_CLI_OK:
-            options=parsed;
-            fixed_seed=args.seed;
-            widescreen=args.config.aspect==AV_ASPECT_16_9;
             break;
         default:
             printf("Invalid option: %s\nUse --help\n",argv[args.error_index]);
             return 1;
     }
+    const av_config_profile *profile=NULL;
 #ifndef AGONZONE_RELEASE_BUILD
-    memset(&bench,0,sizeof bench);
-    if(options.benchmark && options.mute) {
+    if(parsed.benchmark && parsed.mute) {
         puts("Benchmark requires sound");
         return 1;
     }
+    /* Skip the environment for suites without locking an explicit CLI aspect. */
+    static const av_config_profile suite={AV_ASPECT_UNSET};
+    if(parsed.benchmark) profile=&suite;
+#endif
+    av_config config;
+    if(av_config_resolve(&config,&args.config,profile,aspect_env,NULL)!=AV_CONFIG_OK)
+        return 1;
+    options=parsed;
+    fixed_seed=args.seed;
+    widescreen=config.aspect.value==AV_ASPECT_16_9;
+#ifndef AGONZONE_RELEASE_BUILD
+    memset(&bench,0,sizeof bench);
     if(options.benchmark) return benchmark_suite();
 #endif
     int status=run(FULL_P,ACK_ASYNC,START_TITLE);

@@ -72,7 +72,8 @@ save. The game writes `/agonzone.hi`. Fixed seeds, demos and any use of
 Auto-Play exclude a game from the table.
 
 The default is **4:3**. If your display stretches the picture to **16:9**,
-use `--aspect=16:9` to correct the proportions. Game sound is on by default;
+use `--aspect=16:9` for one run or `SET AgonVec$Aspect 16:9` at the MOS
+prompt for interactive starts. Game sound is on by default;
 the demo is silent unless you add `--demo-sound`.
 
 ```text
