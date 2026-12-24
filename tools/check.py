@@ -2,6 +2,7 @@
 """Run from the source root: python3 tools/check.py WORKDIR build|model|regression|host|native|syntax"""
 
 import hashlib
+import os
 import pathlib
 import re
 import shutil
@@ -46,12 +47,15 @@ def run(cmd, **args):
 if action == "build":
     p = base / "target"
     p.mkdir()
-    for folder in ("src", "include", "lib", "third_party/agondev-runtime-0.23"):
+    for folder in ("src", "include", "lib"):
         shutil.copytree(folder, p / folder)
     shutil.copy("Makefile", p)
-    run(["make", "BUILD=development", "clean"], cwd=p)
+    # Resolve the add-on relative to the game, not the temporary target tree.
+    runtime = P(os.environ.get("AGONRUNTIME_ADDON_DIR", "../agonruntime-addon")).resolve()
+    make = ["make", "BUILD=development", f"AGONRUNTIME_ADDON_DIR={runtime}"]
+    run(make + ["clean"], cwd=p)
     log = run(
-        ["make", "BUILD=development", "V=", "OPT=-O2", "PROFILE=0", "PROJECTION_TEST=0"], cwd=p
+        make + ["V=", "OPT=-O2", "PROFILE=0", "PROJECTION_TEST=0"], cwd=p
     )
     (base / "make.log").write_bytes(log)
     assert (

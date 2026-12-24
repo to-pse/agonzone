@@ -46,7 +46,8 @@ python3 tools/model.py "$work/0.2.0" wide
 python3 tools/model.py "$work/0.2.0" wide native
 ```
 
-`build` creates a fresh `target/` copy and builds Development there.
+`build` creates a fresh `target/` copy and builds Development there using
+the [game's AGONRUNTIME-ADDON source tree](../BUILD.md#build-from-the-source-snapshot).
 It links the work directory's `bin-development/` and `obj-development/`
 to that copy. The build log, disassembly and any action error logs stay
 in the version directory. Use the same source revision for all actions.
@@ -125,7 +126,8 @@ make -C tools/adl/fixture
 python3 tools/adl/run.py startup --ez80 "$lib"
 ```
 
-The [fixture](adl/fixture/src/main.c) uses the bundled runtime. Pass
+The [fixture](adl/fixture/src/main.c) uses the same AGONRUNTIME-ADDON 0.1.5
+as the game. For a custom location export an absolute `AGONRUNTIME_ADDON_DIR`. Pass
 `--fixture PATH` for an existing `fixture.bin` with a sibling `fixture.map`.
 [trace.rs](adl/trace.rs) starts at 0x040000, reuses RAM across starts and
 models MOS restart calls. [startup.py](adl/startup.py) checks 23 invocations

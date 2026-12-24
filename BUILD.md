@@ -37,11 +37,16 @@ prefix and `config/makefile.inc` point to the installation just unpacked.
 
 ## Build from the source snapshot
 
-Run `make` from the AGONZONE root for the default Release build.
-For clean builds of both variants use the commands below. The optimized reference build
-uses the included ez80math 0.1.10 archive and header. Both variants link
-the [included runtime](third_party/agondev-runtime-0.23/README.md) statically.
-The headers, linker script and sources for `libagon.a` are in that directory.
+Place the complete **AGONRUNTIME-ADDON 0.1.5** source tree (reference commit
+`117fcf911260f79ad5f73eca9a9036d5ffd1ee07`) alongside AGONZONE as
+`../agonruntime-addon`. For a different location, export `AGONRUNTIME_ADDON_DIR`
+as an absolute path before running the commands below. Both builds use the
+add-on's `runtime.mk`, headers and `linker.conf` and build their own static
+runtime. The Makefile checks the version. Neither the historical snapshot
+in `third_party/agondev-runtime-0.23/` nor the SDK runtime is a fallback.
+
+Run `make` from the AGONZONE root for the default Release build. The optimized
+builds use the included ez80math 0.1.10 archive and header. For clean builds:
 
 ```sh
 make BUILD=development clean
@@ -68,19 +73,19 @@ options). Use zero for both for normal runs and comparisons.
 
 ## Relinking the runtime
 
-Edit the bundled sources, then repeat the build commands above. No SDK
+Edit your copy of AGONRUNTIME-ADDON, then repeat the build commands above. No SDK
 installation changes or prebuilt game objects are required. The four direct
 objects (`src/setflag.o` and `startup/{crt0,arg_processing,static_exit}.o`)
-and `libagon.a` must come from `obj/agondev-runtime-0.23/` or its `obj-development/`
+and `libagon.a` must come from `obj/agonruntime-addon-0.1.5/` or its `obj-development/`
 counterpart. Missing definitions fail the link. Look for exactly one
 `__setflag` from the MIT implementation and `_printf` and `_snprintf` from
-`libagon.a(textformat.o)`; see the [supported subset](third_party/agondev-runtime-0.23/README.md#supported-interface).
+`libagon.a(textformat.o)`. See “Supported interface” in the add-on's `README.md`.
 
-For a visible test, in a **disposable** build tree after the clean builds,
-add an unused data marker to a linked member and rebuild:
+For a visible test, use **disposable copies of both projects**. After the
+clean builds, add an unused data marker to a linked member and rebuild:
 
 ```sh
-rt=third_party/agondev-runtime-0.23
+rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 echo 'const char rt_relink_test[] = "R04e-relink";' >> "$rt/src/lib/libc/errno.c"
 make BUILD=release
 grep -E '^LOAD |errno\.o|_rt_relink_test' bin/agonzone.map
@@ -127,17 +132,18 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -DAGONZONE_FAST_CLIP \
 python3 gameplay/g11_motor.py --check
 ```
 
-For the integrated fixture, keep the same shell and use the bundled headers
+For the integrated fixture, keep the same shell and use the add-on headers
 *after* the host system headers. The fixture includes `main.c` itself and
 provides simulated input, timing, storage and VDP responses.
 
 ```sh
+rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude \
-    -idirafter third_party/agondev-runtime-0.23/include \
+    -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
-    src/highscore.c third_party/agondev-runtime-0.23/src/textformat.c -lm -o "$work/frame"
+    src/highscore.c "$rt/src/textformat.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9

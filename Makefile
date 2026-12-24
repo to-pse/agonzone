@@ -24,8 +24,12 @@ else
 $(error BUILD must be development or release)
 endif
 
+AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 include $(shell agondev-config --makefile)
-include third_party/agondev-runtime-0.23/runtime.mk
+include $(AGONRUNTIME_ADDON_DIR)/runtime.mk
+ifneq ($(AGONRUNTIME_ADDON_VERSION),0.1.5)
+$(error AGONRUNTIME-ADDON 0.1.5 required)
+endif
 
 # Keep the remaining game objects in 0.1.74 order independently of find(1).
 GAME_ORDER := $(addprefix $(OBJDIR)/,wireframe.o projection_test.o \

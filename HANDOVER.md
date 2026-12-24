@@ -7,7 +7,7 @@ Start with the [game](README.md) and [controls](GUIDE.md).
 
 ## Resume development
 
-1. Follow [BUILD.md](BUILD.md) for agondev v0.23, the bundled runtime and
+1. Follow [BUILD.md](BUILD.md) for agondev v0.23, AGONRUNTIME-ADDON 0.1.5 and
    ez80math 0.1.10. `make` produces `bin/agonzone.bin`. Use
    `make BUILD=development` for `bin-development/agonzone.bin`, including
    interactive tests and benchmarks. Check `--version` on the target:
@@ -25,9 +25,9 @@ Start with the [game](README.md) and [controls](GUIDE.md).
 
 ## 0.2.0 build references
 
-Both [clean builds](BUILD.md#build-from-the-source-snapshot) reproduced the
-original binaries byte for byte from this repository alone, without the
-historical checkout. Host: Linux AArch64, GNU Make 4.4.1, agondev 0.23,
+The original `v0.2.0` [clean builds](BUILD.md#build-from-the-source-snapshot)
+used the bundled runtime. Use the separate add-on for current builds and
+compare against these binaries. Host: Linux AArch64, GNU Make 4.4.1, agondev 0.23,
 eZ80 Clang 15.0.7. Both used `OPT=-O2 PROFILE=0 PROJECTION_TEST=0`.
 
 | Variant | File | Bytes | SHA-256 |
