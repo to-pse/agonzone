@@ -168,9 +168,9 @@ static void world_prepare(unsigned i) {
         pilot=(Player){.x=200};
         dummy=(Enemy){0};
         if(pair_on()) {
-            uint32_t start=getsysvar_time();
+            uint32_t start=av_vdp_now();
             world_init(&terrain,42);
-            r->setup=getsysvar_time()-start;
+            r->setup=av_vdp_now()-start;
             trip_battle.world=&terrain;
         }
     }

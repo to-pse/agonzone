@@ -60,8 +60,8 @@ static void score_upload(unsigned n) {
         object_owned++;
     }
     uint8_t header[]={23,0,0xa0,SCORE_PAGE,'Z',2,23,0,0xa0,SCORE_PAGE,'Z',0,n,n>>8};
-    mos_puts((const char *)header,sizeof header,0);
-    mos_puts((const char *)replay,n,0);
+    submit(header,sizeof header);
+    submit(replay,n);
     if(buffer_probe(SCORE_PAGE,n)) { vdp_cursor_home(); return; }
 fail:
     object_failed=SCORE_PAGE;
@@ -71,17 +71,16 @@ fail:
 /* Only a changed display gets a clear and a swap. The front page itself
  * retains the complete table while we wait for a fresh start press. */
 static void score_present(unsigned n,unsigned tail) {
-    static const char swap[]={23,0,(char)0xc3};
     cmd[0]=16;
     if(mode==FULL_P) {
         hud_call(cmd+1,SCORE_PAGE-HUD_FIRST);
-        mos_puts((const char *)cmd,7,0);
-        if(tail) mos_puts((const char *)replay+n,tail,0);
+        submit(cmd,7);
+        if(tail) submit(replay+n,tail);
     } else {
-        mos_puts((const char *)cmd,1,0);
-        mos_puts((const char *)replay,n+tail,0);
+        submit(cmd,1);
+        submit(replay,n+tail);
     }
-    mos_puts(swap,sizeof swap,0);
+    submit(av_vdp_swap,sizeof av_vdp_swap);
     pen_valid=0;
 }
 
@@ -164,7 +163,7 @@ static void draw_entry(EntryPage *page,const Entry *e,uint32_t score) {
                 uint8_t set[]={23,0,0xa0,SCORE_PAGE,'Z',5,0xc2,offset,offset>>8,len,0};
                 memcpy(cmd,set,sizeof set);
                 memcpy(cmd+sizeof set,replay+offset,len);
-                mos_puts((const char *)cmd,sizeof set+len,0);
+                submit(cmd,sizeof set+len);
             }
         }
         offset+=len;

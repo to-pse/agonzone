@@ -92,6 +92,7 @@ static void object_control(const uint8_t *p,unsigned n) {
     init_wire+=n;
     if(p[5]==3) {
         assert(n==8 && p[6]==1 && !p[7] && id==live && !length[id]);
+        if(!live) clock_ticks+=1198; /* 1202 total including fence start and receipt */
         length[id]=1;
         live++;
         return;

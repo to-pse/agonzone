@@ -36,7 +36,11 @@ static uint8_t matrix[16];
 static uint16_t port=UINT16_MAX;
 static unsigned map_reads,stick_reads;
 static unsigned raster,plain;
-static uint8_t vars[0x38], token;
+static union { SYSVAR system; uint8_t bytes[0x38]; } mos;
+static uint8_t *const vars=mos.bytes;
+static uint8_t token;
+static unsigned time_samples,point_queries,point_fail,restored;
+static int immediate_echo;
 static unsigned polls, requests;
 enum { NORMAL, MISSING, WRONG, LATE, STOPPED };
 static int fault;
@@ -94,7 +98,8 @@ av_env_status av_mos_env_read(void *ctx,const char *name,char *dst,size_t capaci
     dst[0]='\0';
     return AV_ENV_MISSING;
 }
-uint32_t getsysvar_time(void) {
+static uint32_t sample_ticks(void) {
+    time_samples++;
     if(phase==8) {
         /* Leave the old byte in place for one whole polling batch. */
         polls++;
@@ -104,7 +109,7 @@ uint32_t getsysvar_time(void) {
             if(fault==WRONG) vars[0x37]=(uint8_t)(token-2);
             if(variant==ACK_ASYNC && fault==LATE && geometry) {
                 /* The echo is present at the gate, but the original request expired. */
-                vars[0x37]=token; clock_ticks=gp_start+120;
+                vars[0x37]=token; clock_ticks=ack.start+120;
             }
         } else {
             int reply=polls==2;
@@ -123,6 +128,10 @@ uint32_t getsysvar_time(void) {
     }
     if(mid && geometry) return clock_ticks;
     return clock_ticks+=2;
+}
+volatile SYSVAR *fixture_sysvars(const char *caller) {
+    if(!strcmp(caller,"av_vdp_now")) mos.system.time=sample_ticks();
+    return &mos.system;
 }
 uint8_t vdp_getKeyCode(void) {
     assert((!phase || (phase==8 && gp_pending)) && !pending && !uart_size);
@@ -213,6 +222,7 @@ uint16_t getJoystickButtons(void) {
 }
 int vdp_mode(int m) {
     assert(m==129 || (m==0 && !ready && !stored && !gp_pending && (!phase || sync_error)));
+    if(!m) restored++;
     return 0;
 }
 void vdp_cursor_enable(bool flag) { (void)flag; }
@@ -238,7 +248,19 @@ void vdp_cursor_home(void) {
 }
 void mos_puts(const char *data,uint24_t n,char delimiter) {
     const uint8_t *p=(const uint8_t *)data;
-    assert(!delimiter && n && !gp_pending);
+    int gp_request=n==4 && !memcmp(p,"\x17\x00\x80",3);
+    assert(!delimiter && n && gp_pending==gp_request);
+    if(n==3 && !memcmp(p,"\x17\0\xca",3)) {
+        vdp_flush_drawing_commands();
+        return;
+    }
+    if(n==7 && !memcmp(p,"\x17\0\x84\0\0\0\0",7)) {
+        assert(!(vars[sysvar_vdp_pflags]&vdp_pflag_point));
+        if(++point_queries==point_fail) { phase=0; return; }
+        vdp_request_pixel_colour(0,0,true);
+        vars[sysvar_vdp_pflags]|=vdp_pflag_point;
+        return;
+    }
     if(audio_packet(p,n)) {
         if(phase==1 && arcade_key && session.active) frame_audio+=n;
         return;
@@ -254,7 +276,7 @@ void mos_puts(const char *data,uint24_t n,char delimiter) {
         memcpy(stream[i]+stream_size[i],p,n);
         stream_size[i]+=n;
     }
-    if(n==4 && !memcmp(p,"\x17\x00\x80",3)) {
+    if(gp_request) {
         assert(phase==2 && (variant==ACK_GP || variant==ACK_ASYNC));
         token=p[3];
         assert(token==(uint8_t)(vars[0x37]+1));
@@ -267,6 +289,7 @@ void mos_puts(const char *data,uint24_t n,char delimiter) {
         }
         if(arcade_key && fault && requests==3) failed=1;
         phase=8; polls=after_key=0;
+        if(immediate_echo) { vars[sysvar_gp]=token; phase=0; }
         return;
     }
     if(obj_case) {
@@ -292,6 +315,7 @@ void mos_puts(const char *data,uint24_t n,char delimiter) {
         else assert(n==ref_bytes());
         memcpy(resident,p,n);
         stored=n; pending=0; phase=4; /* require init fence */
+        clock_ticks+=1198; /* upload latency, before the point deadline */
         return;
     }
     if(n==6 && !memcmp(p,"\x1e\x17\x00\x9b\x41\x5a",6)) {
@@ -433,7 +457,6 @@ void vdp_request_pixel_colour(int x,int y,bool wait) {
         assert(phase==5 || phase==7);
         if(phase==5) {
             init_wire+=10;
-            clock_ticks+=1200;
         }
         phase=0;
         return;
@@ -444,7 +467,6 @@ void vdp_request_pixel_colour(int x,int y,bool wait) {
         if(recording) wire[variant][mode]+=phase==3?10:7;
     } else if(phase==5) {
         ready=1;
-        clock_ticks+=1200; /* must not enter FPS or B windows */
     } else assert(phase==7);
     phase=0;
 }
@@ -475,6 +497,89 @@ static void check_variants(void) {
         for(unsigned m=0;m<=VDP_BUF;m++) check_window(v,m);
 }
 
+/* Exercise the game's fence and accounting with a real AV27 transport.
+ * The timestamp before submission and the D gate are already available. */
+static void check_fences(void) {
+    vars[sysvar_gp]=254;
+    vars[sysvar_vdp_pflags]=0x1f;
+    av_vdp_init(&transport);
+    for(variant=ACK_FLUSH;variant<=ACK_GP;variant++) {
+        phase=2;
+        immediate_echo=1;
+        time_samples=0;
+        uint32_t start=clock_ticks;
+        assert(frame_fence(start)==2 && ack.start==start && ack.end==clock_ticks);
+        assert(time_samples==1 && !gp_pending && !sync_error && !phase);
+    }
+    assert(point_queries==2 && requests==1 && vars[sysvar_vdp_pflags]==0x1f);
+    variant=ACK_ASYNC;
+    mid=geometry=1; /* clock stopped during both identical gates */
+    uint32_t start=clock_ticks;
+    for(unsigned i=0;i<2;i++) {
+        immediate_echo=!i;
+        phase=2;
+        time_samples=0;
+        /* Hold the submission clock at start, then jump to the gate. */
+        clock_ticks=start;
+        assert(!frame_fence(start) && gp_pending && time_samples==1);
+        clock_ticks+=119;
+        complete_async(clock_ticks);
+        assert(!gp_pending && !sync_error && !wait_ticks && gp_ready==!i);
+        assert(ack.start==start && ack.end==clock_ticks && time_samples==(i?3:1));
+        recording=&windows[variant][FULL];
+        commit_async();
+        recording=NULL;
+    }
+    assert(overlap[FULL].ready==1 && overlap[FULL].blocked==1 && !overlap[FULL].wait);
+    assert(windows[variant][FULL].frames==2 && frames==2 && requests==3);
+    complete_async(clock_ticks);
+    assert(sync_error==GP_MISMATCH && frames==2 && time_samples==3); /* IDLE */
+}
+
+static void check_deadline(int at_send) {
+    av_vdp_init(&transport);
+    variant=ACK_ASYNC;
+    immediate_echo=1;
+    phase=2;
+    uint32_t start=clock_ticks;
+    if(at_send) clock_ticks+=118;
+    assert(frame_fence(start)==(at_send?120:2));
+    if(!at_send) {
+        assert(gp_pending);
+        session.pending=1;
+        complete_async(start+120);
+        assert(!session.pending && session.errors==1 && !session.count.lo);
+    }
+    assert(!gp_pending && sync_error==GP_TIMEOUT && ack.end-start==120);
+    assert(ack.start==start && requests==1 && time_samples==1 && !frames);
+}
+
+static void check_point_failure(unsigned path) {
+    point_fail=path<2?1:2;
+    vars[sysvar_vdp_pflags]=0x1f;
+    script=path==3?".q":"..";
+    if(path) hybrid=H_SCENES;
+    int result=path==0?benchmark():path==3?start_game():launch();
+    assert(result==PIXEL_TIMEOUT && transport.status==AV_VDP_TIMEOUT);
+    assert(ack.end-ack.start==120 && point_queries==point_fail);
+    assert(vars[sysvar_vdp_pflags]==(0x1f & ~vdp_pflag_point));
+    assert(!gp_pending && !live && !object_owned && restored==1);
+    assert(!total && !requests && !flips && !running_mask);
+}
+
+static void check_point_play(void) {
+    hybrid=H_SCENES;
+    options.automatic=options.statistics=1;
+    arcade_key=fixed_keys;
+    fixed_seed=42;
+    point_fail=3; /* resident upload, first B frame, lost second reply */
+    assert(run(FULL_P,ACK_PIXEL,START_TITLE)==PIXEL_TIMEOUT);
+    assert(point_queries==3 && !requests && flips==1 && total==1);
+    assert(session.count.lo==1 && session.errors==1 && !session.pending);
+    assert(restored==1 && !gp_pending && !live && !object_owned && audio_calls);
+    check_audio_clean();
+}
+
 static void check_failure(int kind) {
     script="..4f.fb."; /* no Q: must stop on the failed GP */
     vars[0x37]=254;
@@ -485,7 +590,7 @@ static void check_failure(int kind) {
     const Balance *b=&windows[ACK_GP][VDP_BUF];
     assert(b->error==result && b->frames==1 && b->flips==1 && b->sent==6);
     assert(b->ticks==24 && b->part[FENCE]==6);
-    if(kind==STOPPED) assert(polls==8192+1); /* fence end; no session timer by default */
+    if(kind==STOPPED) assert(polls==8192); /* last batch is the final timestamp */
 }
 
 static void check_auto(unsigned scenario) {
@@ -528,7 +633,6 @@ static void check_stream(void) {
         script=i?".f.f.fb.q":".f.fb.q";
         vars[0x37]=i?252:254;
         variant=frame=requests=0;
-        last_gp=256;
         int result=benchmark();
         assert(!result && !gp_pending);
         check_window(ACK_GP+i,FULL);
@@ -765,6 +869,14 @@ int main(int argc,char **argv) {
         else if(!strcmp(argv[1],"title-r")) check_menu(2);
         else if(!strcmp(argv[1],"title-busy")) check_menu(3);
         else if(!strcmp(argv[1],"matrix")) check_variants();
+        else if(!strcmp(argv[1],"fences")) check_fences();
+        else if(!strcmp(argv[1],"deadline-send")) check_deadline(1);
+        else if(!strcmp(argv[1],"deadline-gate")) check_deadline(0);
+        else if(!strcmp(argv[1],"pixel-frame")) check_point_failure(0);
+        else if(!strcmp(argv[1],"pixel-init")) check_point_failure(1);
+        else if(!strcmp(argv[1],"pixel-title")) check_point_failure(2);
+        else if(!strcmp(argv[1],"pixel-release")) check_point_failure(3);
+        else if(!strcmp(argv[1],"pixel-play")) check_point_play();
         else if(!strcmp(argv[1],"missing")) check_failure(MISSING);
         else if(!strcmp(argv[1],"wrong")) check_failure(WRONG);
         else if(!strcmp(argv[1],"late")) check_failure(LATE);

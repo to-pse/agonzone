@@ -4,8 +4,8 @@
 /* Called only after final GAME_OVER, with the last swap acknowledged.
  * The UI has its own 60 Hz clock. Never charge SD or display time to PLAY. */
 static int post_game(void) {
-    uint32_t start=getsysvar_time();
-    while(getsysvar_time()-start<240) {
+    uint32_t start=av_vdp_now();
+    while(av_vdp_now()-start<240) {
         if(exit_scores()) return 'Q';
         if(!BENCH_ACTIVE && (button_edges()&AUTO_KEY) && arcade.active) automation(0);
     }
@@ -20,11 +20,11 @@ static int post_game(void) {
         Entry e={.name="AAA",.previous=16};
         EntryPage page={0};
         draw_entry(&page,&e,game.score);
-        uint32_t last=getsysvar_time();
+        uint32_t last=av_vdp_now();
         int done=0;
         while(!done) {
-            if(exit_scores()) return 'Q';
-            uint32_t ticks=getsysvar_time()-last;
+            if(sync_error || exit_scores()) return 'Q';
+            uint32_t ticks=av_vdp_now()-last;
             if(ticks<2) continue;
             last+=ticks&~1UL;
             unsigned b=read_buttons();

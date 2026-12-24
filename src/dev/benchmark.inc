@@ -75,6 +75,7 @@ static void save_setup(Setup *s) {
 }
 
 static const char *check_scene(void) {
+    if(sync_error==PIXEL_TIMEOUT) return "PIXEL_TIMEOUT";
     if(sync_error) return sync_error==GP_TIMEOUT?"GP_TIMEOUT":sync_error==GP_MISMATCH?"GP_MISMATCH":"REPLAY";
     if(object_failed || mode!=bench.renderer) return "RENDERER";
     if(bench.aborted) return "USER";
@@ -101,7 +102,6 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
     printf("Benchmark %s %s-D %s\n",scenes[scene],names[renderer],reverse?"reverse":"");
     /* run() drains and releases each owner before the next scene. */
     object_inits=radar_inits=object_init_ticks=0;
-    last_gp=256;
     game_window=recording=NULL;
     detailed=sync_error=geometry=0;
     memset(windows,0,sizeof windows);
@@ -109,7 +109,7 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
     memset(overlap,0,sizeof overlap);
     memset(&game,0,sizeof game);
     memset(&terrain,0,sizeof terrain);
-    bench.init=getsysvar_time();
+    bench.init=av_vdp_now();
     run(renderer,ACK_ASYNC,scene==BENCH_PLAY?START_TITLE:START_REF);
     suite_error=check_scene();
     if(scene==BENCH_PLAY) {

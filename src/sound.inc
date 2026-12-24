@@ -36,7 +36,7 @@ static unsigned sound_idle_all(void) {
 
 static void sound_stop(void) {
     unsigned n=sound_idle_all();
-    if(n) mos_puts((const char *)sound_wire,n,0);
+    if(n) cleanup_bytes(sound_wire,n);
 }
 
 /* Also safe after partial init or a failed GP: no requests/waits here. */
@@ -80,7 +80,7 @@ static int sound_init(void) {
     if(options.mute) return 0;
     if(sound_setup.tried) return sound_setup.ready;
     sound_setup.tried=1;
-    uint32_t start=getsysvar_time();
+    uint32_t start=av_vdp_now();
 #ifndef AGONZONE_RELEASE_BUILD
     int motors=options.benchmark==MOTOR_PAIR;
 #else
@@ -99,10 +99,10 @@ static int sound_init(void) {
     }
 #undef CONFIG
     sound_setup.ready=1;
-    sound_setup.ticks=getsysvar_time()-start;
+    sound_setup.ticks=av_vdp_now()-start;
     return 1;
 fail:
-    sound_setup.ticks=getsysvar_time()-start;
+    sound_setup.ticks=av_vdp_now()-start;
     sound_release();
     return 0;
 }

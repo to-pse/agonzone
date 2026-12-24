@@ -42,6 +42,7 @@ for f in ("main", "wireframe"):
 mem = bytearray(0x1000000)
 data = path.read_bytes()
 mem[0x40000 : 0x40000 + len(data)] = data
+mem[addr["_sys_vars"] : addr["_sys_vars"] + 3] = (0xB0100).to_bytes(3, "little")
 start = int(re.search(r"^\.text\s+(0x[0-9a-f]+)", mp, re.M)[1], 16)
 dis = subprocess.check_output(
     [
@@ -326,9 +327,9 @@ try:
             r["hl"] = 0
             pc = pop()
             continue
-        if nm == "_getsysvar_time":
+        if nm in ("_getsysvar_time", "_av_vdp_now"):
             time += 1
-            if time == 3:
+            if not title and time == 3:
                 phase = True
             r["hl"] = 0
             put("e", 0)
@@ -337,6 +338,8 @@ try:
         if nm == "_mos_puts":
             p = read(r["sp"] + 3, 3)
             n = read(r["sp"] + 6, 3)
+            if mem[p : p + n] == b"\x17\x00\x84\x00\x00\x00\x00":
+                mem[0xB0104] |= 4
             h = 2166136261
             if title:
                 pc = pop()
@@ -377,6 +380,10 @@ try:
                 write(r["sp"] + 18, x, 4)
                 write(r["sp"] + 26, z, 4)
                 write(r["sp"] + 30, yaw, 1)
+        if nm == "_mos_sysvars":
+            r["hl"] = 0xB0100
+            pc = pop()
+            continue
         if nm == "_mos_getkbmap":
             r["hl"] = 0xB0200  # live, all keys released
             pc = pop()

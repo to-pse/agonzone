@@ -33,8 +33,7 @@ static void title_frame(unsigned n,uint8_t angle,int super) {
         p=plot(plot(p,4,a->x,a->y),5,b->x,b->y);
     }
     score_present(n,p-replay-n);
-    vdp_flush_drawing_commands();
-    vdp_request_pixel_colour(0,0,true);
+    pixel_sync();
 }
 
 /* Return zero for a fresh start press, or forward a diagnostic/quit key.
@@ -51,9 +50,10 @@ static unsigned attract(int title,int rank,int failed) {
         unsigned n=title?title_text():0;
         if(title) title_frame(n,156,page==2);
         else show_scores(rank,failed);
-        uint32_t start=getsysvar_time();
+        uint32_t start=title?ack.end:av_vdp_now();
         unsigned turn=0;
         for(;;) {
+            if(sync_error) return 'Q';
             unsigned k=vdp_getKeyCode();
             if(k>='a' && k<='z') k-='a'-'A';
             unsigned edge=k!=previous?k:0;
@@ -66,12 +66,13 @@ static unsigned attract(int title,int rank,int failed) {
             if(edge=='R') battle.disabled^=1;
             if((edge=='G' && !object_failed) || (edge=='1' && mode!=FULL)) {
                 select_mode(edge=='1' || mode==FULL_P?FULL:FULL_P);
+                if(sync_error) return 'Q';
                 n=title?title_text():0;
                 if(title) title_frame(n,156+2*turn,page==2);
                 else show_scores(rank,failed);
                 continue;
             }
-            uint32_t age=getsysvar_time()-start;
+            uint32_t age=av_vdp_now()-start;
             if(age>=PAGE_TICKS) {
                 if(++page==4) return DEMO_START;
                 rank=-1;

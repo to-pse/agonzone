@@ -155,7 +155,7 @@ static void pair_frame(const Point3 *camera,uint8_t yaw) {
     PairResult *r=pair_result+pair_on();
     if(pair_kind && recording && !(i&31)) pair_motion(r,1);
     /* Keep fixture resets out of sim. The probe runs four real steps. */
-    uint32_t start=getsysvar_time();
+    uint32_t start=av_vdp_now();
     if(battle.radar) radar.blocked=side;
     for(unsigned i=0;i<4;i++) {
         sight_clock++;
@@ -176,7 +176,7 @@ static void pair_frame(const Point3 *camera,uint8_t yaw) {
         for(unsigned j=0;j<n;j+=base[j+4]==2?6:10) r->extra_commands++;
         pair_bytes+=n;
     }
-    uint32_t elapsed=getsysvar_time()-start;
+    uint32_t elapsed=av_vdp_now()-start;
     if(recording) {
         r->logic+=elapsed;
         if(pair_wld) world_sim_time(i,elapsed);

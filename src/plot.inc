@@ -42,18 +42,39 @@ static uint32_t tx_ticks, transform_ticks, edge_ticks;
 static unsigned boxes,pyramids;
 #endif
 static uint32_t wait_ticks;
-static int gp_pending, sync_error;
-enum { SYNC_OK, GP_TIMEOUT, GP_MISMATCH, REPLAY_LIMIT, GP_LIMIT=120 };
+static av_vdp transport;
+static av_vdp_fence ack;
+#define gp_pending (transport.status==AV_VDP_PENDING)
+static int sync_error;
+enum { SYNC_OK, GP_TIMEOUT, GP_MISMATCH, REPLAY_LIMIT, PIXEL_TIMEOUT, GP_LIMIT=120 };
+
+/* Never let an implicit, unmeasured drain consume a frame. */
+static void submit(const void *p,unsigned n) {
+    if(!sync_error && (gp_pending || !av_vdp_send(&transport,p,n))) sync_error=GP_MISMATCH;
+}
+
+/* Teardown must still clear owned IDs and silence channels after a lost reply. */
+static void cleanup_bytes(const void *p,unsigned n) {
+    if(sync_error) mos_puts(p,n,0);
+    else submit(p,n);
+}
+
+static void pixel_sync(void) {
+    if(sync_error) return;
+    if(gp_pending) { sync_error=GP_MISMATCH; return; }
+    ack.start=av_vdp_now();
+    if(!av_vdp_pixel_measured(&transport,true,&ack)) sync_error=PIXEL_TIMEOUT;
+}
 static void send_bytes(const uint8_t *p, unsigned n) {
     if(sync_error) return;
-    uint32_t t=getsysvar_time();
+    uint32_t t=av_vdp_now();
     if(gp_pending) {
         complete_async(t);
         if(sync_error) return;
-        DEV_ONLY(t=getsysvar_time();)
+        DEV_ONLY(t=av_vdp_now();)
     }
-    mos_puts((const char*)p,n,0);
-    DEV_ONLY(tx_ticks+=getsysvar_time()-t;)
+    submit(p,n);
+    DEV_ONLY(tx_ticks+=av_vdp_now()-t;)
     bytes+=n;
 }
 static void flush(void) {

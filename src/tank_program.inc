@@ -64,13 +64,13 @@ static int model_init(unsigned *sent) {
         model_owned++;
         if(id<TANK_XY) {
             uint8_t data[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,4,0,0,0,0,0};
-            mos_puts((const char *)data,sizeof data,0);
+            submit(data,sizeof data);
             *sent+=27+sizeof data;
         } else {
             uint8_t header[]={23,0,0xa0,id,'Z',0x19};
             memcpy(cmd,header,sizeof header);
             unsigned size,n=tank_view_refs(id,&size);
-            mos_puts((const char *)cmd,n,0);
+            submit(cmd,n);
             /* The XY probe checks the combined length of all point blocks. */
             if(!buffer_probe(id,size)) return id;
             *sent+=27+n+9;

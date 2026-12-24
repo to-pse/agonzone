@@ -2,7 +2,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 static uint8_t menu_input(void) {
     /* Sample the first rotation, both boundaries, then repeat. */
-    static const unsigned advance[]={8,1186,0,1198,1198,0,0,0};
+    /* The rotation's point deadline and reply now consume two clock
+     * samples. Keep the second turn at age 1198, just before expiry. */
+    static const unsigned advance[]={8,1182,0,1198,1198,0,0,0};
     static const unsigned images[]={1,2,3,4,5,6,6,6};
     if(game.lives) {
         assert(menu_step>=8 && !shot_busy(&shot) && arcade.start_fire);

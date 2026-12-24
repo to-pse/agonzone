@@ -3,7 +3,7 @@
 
 static Point3 offsets[8];
 static void object_mesh(Point3 center, int type, Point3 camera, uint8_t yaw,int scale) {
-    DEV_ONLY(uint32_t t=detailed?getsysvar_time():0;)
+    DEV_ONLY(uint32_t t=detailed?av_vdp_now():0;)
     PR_START(po);
     Point3 raw=camera_raw(center,camera,yaw);
     Point3 c=camera_finish(raw);
@@ -17,7 +17,7 @@ static void object_mesh(Point3 center, int type, Point3 camera, uint8_t yaw,int 
     int outer=z5+432;
     if(cz < -42 || (scale<0 && cz>1800) || side>outer || side < -outer) {
         PR_END(po,PR_OBJ);
-        DEV_ONLY(if(detailed) transform_ticks+=getsysvar_time()-t;)
+        DEV_ONLY(if(detailed) transform_ticks+=av_vdp_now()-t;)
         return;
     }
     /* With camera Y=45, z>=50 keeps all mesh heights on screen.
@@ -47,13 +47,13 @@ static void object_mesh(Point3 center, int type, Point3 camera, uint8_t yaw,int 
     transformed+=n;
 #ifndef AGONZONE_RELEASE_BUILD
     if(scale>=0 && scale<256 && !shrink_mesh(p,codes,n,c,scale)) return;
-    if(detailed) { transform_ticks+=getsysvar_time()-t; t=getsysvar_time(); }
+    if(detailed) { transform_ticks+=av_vdp_now()-t; t=av_vdp_now(); }
     uint32_t tx_before=detailed?tx_ticks+wait_ticks:0;
 #endif
     if(inside && mode==FULL_P) {
         if(emit_program(p,pyramid)) {
             visible++;
-            DEV_ONLY(if(detailed) edge_ticks+=(getsysvar_time()-t)-(tx_ticks+wait_ticks-tx_before);)
+            DEV_ONLY(if(detailed) edge_ticks+=(av_vdp_now()-t)-(tx_ticks+wait_ticks-tx_before);)
 
             return;
         }
@@ -82,7 +82,7 @@ static void object_mesh(Point3 center, int type, Point3 camera, uint8_t yaw,int 
         line(x,y);
     }
     if(lines!=before) visible++;
-    DEV_ONLY(if(detailed) edge_ticks+=(getsysvar_time()-t)-(tx_ticks+wait_ticks-tx_before);)
+    DEV_ONLY(if(detailed) edge_ticks+=(av_vdp_now()-t)-(tx_ticks+wait_ticks-tx_before);)
 }
 #ifndef AGONZONE_RELEASE_BUILD
 static void object(Point3 center,int type,Point3 camera,uint8_t yaw) {

@@ -18,6 +18,8 @@ fn main() {
     }
     let mut m = Ram(vec![0; 16777216]);
     m.0[0x40000..0x40000 + data.len()].copy_from_slice(&data);
+    // main is entered without crt0. The measured transport reads MOS RAM.
+    m._poke24(sym::sys_vars, 0xb0100);
     let mut c = Cpu::new();
     let sp0 = 0xafbd0;
     c.state.reg.adl = true;
@@ -106,16 +108,13 @@ fn main() {
             | sym::vdp_cursor_enable
             | sym::vdp_cursor_home
             | sym::vdp_mode
-            | sym::vdp_request_pixel_colour
             | sym::vdp_set_pixel_coordinates
             | sym::vdp_define_colour
-            | sym::vdp_flush_drawing_commands
             | sym::resetJoysticks => {}
             sym::mos_getkbmap => result = 0xb0200, // live, all keys released
             sym::getJoystickButtons => result = 65535,
             sym::getsysvar_cursorX => result = cursor % 80,
             sym::getsysvar_cursorY => result = cursor / 80,
-            sym::getsysvar_time => result = ticks,
             sym::mos_sysvars => result = 0xb0100,
             sym::vdp_getKeyCode => {
                 if f > 2 {
@@ -130,6 +129,8 @@ fn main() {
                 }
                 f += 1;
                 ticks += 8;
+                m._poke24(0xb0100, ticks);
+                m.poke(0xb0103, (ticks >> 24) as u8);
                 ins = 0;
             }
             sym::mos_puts => {
@@ -143,6 +144,8 @@ fn main() {
                 if size == 4 && b[2] == 128 {
                     m.poke(0xb0137, b[3]);
                     poll += 1;
+                } else if b == [23, 0, 0x84, 0, 0, 0, 0] {
+                    m.poke(0xb0104, m.peek(0xb0104) | 4);
                 } else if b.starts_with(&[23, 0, 133]) {
                     audio.extend_from_slice(b);
                     let k = b[3];

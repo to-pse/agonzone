@@ -39,31 +39,39 @@ a benchmark requesting P must flag that change instead of recording R as P.
 
 ## One outstanding frame
 
-1. Batch commands in the 4096-byte CPU buffer. `mos_puts` needs an explicit
+1. Batch commands in the 4096-byte CPU buffer. `av_vdp_send` needs an explicit
    length because the stream contains zero bytes. End the frame with swap
    `23,0,0xC3` and send the remaining bytes.
-2. `send_poll()` reads MOS `sysvar_gp`, checks continuity and requests
+2. One `av_vdp` owns the stream. `av_vdp_request_measured` checks
+   continuity of MOS `sysvar_gp` and requests
    `23,0,0x80,(previous+1) mod 256`. MOS owns the response byte. Do not
    clear it or share the channel with another poll producer.
 3. In D, prepare frame N+1 while N completes. **Before the first send**
    of N+1, `send_bytes()` completes N, even if a full command buffer forces
    an early flush. Drain before pause, scene or mode changes, measurement
    boundaries and exit. A loop with no geometry transmission also needs a
-   completion point.
+   completion point. Use `av_vdp_drain_measured` explicitly: an implicit
+   drain in a subsequent send would lose the measurement.
 4. Accept only the expected echo. An unchanged value can still be pending.
    An unexpected change is a mismatch. The deadline is 120 MOS ticks from
    the request; bounded polling also handles a stopped clock. Stop on failure,
    clear pending state and report the error. Never retry into an ambiguous
    stream or credit the failed frame.
 
-Variant C waits for the same echo immediately. A uses a drawing flush and
-pixel query; B uses the query alone. A completed fence is not an independent
-measurement of physical scanout.
+Variant C waits for the same echo immediately, with a null gate. A uses a
+separate drawing flush and pixel query; B uses the query alone.
+`av_vdp_pixel_measured` preserves unrelated reply flags. Missing point
+replies now stop the run at the same tick or poll limit as GP.
+A completed fence is not an independent measurement of physical scanout.
 
 ## Accounting and fault tests
 
-`complete_async()` measures the remaining wait. `commit_async()` attributes
-it to N's fence; subtract it from N+1 geometry exactly once. In
+Use `av_vdp_now()` for coherent unsigned 32-bit MOS timestamps. Keep the
+original `av_vdp_fence.start` until completion. `complete_async()` passes
+the existing gate timestamp and measures the remaining wait. A first
+match is READY, a later match is BLOCKED even within the same tick. Neither
+IDLE nor ERROR confirms a frame. `commit_async()` attributes the remaining
+wait to N's fence; subtract it from N+1 geometry exactly once. In
 [balance.inc](../src/dev/balance.inc) check that ready plus blocked equals
 the number of flips in D. Keep setup bytes, logical geometry, transmitted
 geometry, audio and total traffic distinct.
@@ -71,5 +79,8 @@ geometry, audio and total traffic distinct.
 The [host fixture](../tests/frame_balance.c) models buffer references and
 echoes. Use `start`, `start-fallback`, `hybrid`, `hybrid-scenes`,
 `hybrid-busy`, `hybrid-timeout` and `hybrid-esc` to exercise ownership,
-expanded bytes and cleanup. `bench-gp` and `bench-busy` check that suite
+expanded bytes and cleanup. `fences`, `deadline-send` and `deadline-gate`
+check sampling, same-tick classification and the 119/120 boundary.
+`pixel-frame`, `pixel-play`, `pixel-init`, `pixel-title` and `pixel-release`
+drop point replies. `bench-gp` and `bench-busy` check that suite
 failures stay visible. See [benchmark methodology](BENCHMARKS.md).

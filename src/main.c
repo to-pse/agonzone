@@ -6,6 +6,7 @@
 #include <agon/mos.h>
 #include <agon/vdp.h>
 #include <agonvec/mos_input.h>
+#include <agonvec/vdp.h>
 #include "wireframe.h"
 #include "gameplay.h"
 #include "highscore.h"
@@ -80,7 +81,7 @@ enum { FENCE_BYTES=3+7 };
  * before clearing anything. The next geometry Clear erases the probe. */
 static int buffer_probe(uint8_t id,unsigned expected) {
     const uint8_t probe[]={30,23,0,0x9b,id,'Z'};
-    mos_puts((const char *)probe,sizeof probe,0);
+    submit(probe,sizeof probe);
     vdp_request_text_cursor_position(true);
     return getsysvar_cursorX()==expected%80 && getsysvar_cursorY()==expected/80;
 }
@@ -88,7 +89,7 @@ static int buffer_probe(uint8_t id,unsigned expected) {
 static int buffer_claim(uint8_t id) {
     const uint8_t create[]={23,0,0xa0,id,'Z',3,1,0};
     int empty=buffer_probe(id,0);
-    if(empty) mos_puts((const char *)create,sizeof create,0);
+    if(empty) submit(create,sizeof create);
     int owned=empty && buffer_probe(id,1);
     vdp_cursor_home();
     return owned;
@@ -103,42 +104,38 @@ static int buffer_claim(uint8_t id) {
 
 enum { ACK_FLUSH, ACK_PIXEL, ACK_GP, ACK_ASYNC, VARIANTS };
 static const uint8_t ack_bytes[VARIANTS]={FENCE_BYTES,7,4,4};
-static unsigned variant, last_gp=256;
-static volatile const uint8_t *gp;
-static uint8_t expected_gp;
-static uint32_t gp_start;
+static unsigned variant;
 static int f_down;
 
-/* MOS alone writes sysvar_gp (outside the SDK's SYSVAR struct). Exclusive
- * GP use, one outstanding echo, and no retry after a failed fence. */
-static int send_poll(uint32_t start) {
-    if(gp_pending) return GP_MISMATCH;
-    gp=mos_sysvars()+sysvar_gp;
-    uint8_t before=*gp;
-    if(last_gp!=256 && before!=last_gp) return GP_MISMATCH;
-    last_gp=before;
-    expected_gp=(uint8_t)(before+1);
-    gp_start=start;
-    uint8_t request[]={23,0,0x80,expected_gp};
-    mos_puts((const char *)request,sizeof request,0);
-    return SYNC_OK;
+/* Called only for a frame that needs confirmation. IDLE is never a flip. */
+static uint8_t drain_frame(const uint32_t *gate) {
+    uint8_t result=av_vdp_drain_measured(&transport,&ack,gate);
+    switch(result) {
+    case AV_VDP_READY:
+    case AV_VDP_BLOCKED: break;
+    case AV_VDP_IDLE: sync_error=GP_MISMATCH; break;
+    case AV_VDP_ERROR: sync_error=transport.status==AV_VDP_TIMEOUT?GP_TIMEOUT:GP_MISMATCH; break;
+    }
+    return result;
 }
 
-static int confirm_poll(uint8_t echo) {
-    /* Check MOS time in batches. The iteration cap also bounds a stopped clock. */
-    for(unsigned batch=0;batch<8192;batch++) {
-        uint8_t i=0;
-        do {
-            if(echo!=last_gp) {
-                if(echo!=expected_gp) return GP_MISMATCH;
-                last_gp=expected_gp;
-                return SYNC_OK;
-            }
-            echo=*gp;
-        } while(++i);
-        if(getsysvar_time()-gp_start>=GP_LIMIT) break;
+/* A/B and C finish here. Only D returns with the original start still live. */
+static uint32_t frame_fence(uint32_t start) {
+    if(gp_pending) { sync_error=GP_MISMATCH; return 0; }
+    ack.start=start;
+    if(variant<ACK_GP) {
+        if(!av_vdp_pixel_measured(&transport,variant==ACK_FLUSH,&ack)) sync_error=PIXEL_TIMEOUT;
+    } else if(!av_vdp_request_measured(&transport,&ack)) {
+        sync_error=GP_MISMATCH;
+        return 0;
+    } else if(variant==ACK_GP) {
+        drain_frame(NULL);
+    } else {
+        uint32_t sent=av_vdp_now();
+        if(sent-start>=GP_LIMIT) drain_frame(&sent);
+        return sent-start;
     }
-    return GP_TIMEOUT;
+    return ack.end-start;
 }
 
 #include "reticle.inc"
@@ -154,14 +151,15 @@ static int confirm_poll(uint8_t echo) {
 static void select_mode(unsigned next) {
     DEV_ONLY(if(mode==VDP_BUF) buffer_release(1);)
     if(object_owned) object_release(1);
+    if(sync_error) { mode=FULL; return; }
     mode=next;
 #ifndef AGONZONE_RELEASE_BUILD
     if(mode==VDP_BUF && (buffer_busy || !buffer_upload())) mode=VDP_UART;
     if(mode==FULL_P || mode==OBJ_P) {
-        if(object_failed || !object_init()) mode=mode==FULL_P?FULL:OBJ_R;
+        if((object_failed || !object_init()) && !sync_error) mode=mode==FULL_P?FULL:OBJ_R;
     }
 #else
-    if(mode==FULL_P && (object_failed || !object_init())) mode=FULL;
+    if(mode==FULL_P && (object_failed || !object_init()) && !sync_error) mode=FULL;
 #endif
 #ifdef AGONZONE_PROFILE
     if(mode==CPU) profile_reset();
@@ -195,19 +193,16 @@ static uint32_t frames,total;
 
 /* ACK_ASYNC only. Never clear the MOS byte. A matching first read needs no wait. */
 static void complete_async(uint32_t check) {
-    uint8_t first=*gp;
-    int ready=first==expected_gp;
-    DEV_ONLY(gp_ready=ready;)
-    sync_error=check-gp_start>=GP_LIMIT?GP_TIMEOUT:confirm_poll(first);
-    uint32_t end=ready?check:getsysvar_time();
+    uint8_t result=drain_frame(&check);
+    if(result==AV_VDP_IDLE) return;
+    DEV_ONLY(gp_ready=result==AV_VDP_READY;)
+    uint32_t end=ack.end;
     wait_ticks=end-check;
-    if(end-gp_start>=GP_LIMIT) sync_error=GP_TIMEOUT;
     if(session.pending || session.display) {
         if(!sync_error) session_frame(end,session.pending);
         else if(session.pending) session_error();
         session.pending=session.display=0;
     }
-    gp_pending=0;
 }
 
 static void count_frame(void) {
@@ -314,6 +309,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #endif
     if(!BENCH_ACTIVE) hs_load();
     else highscores.count=0;
+    av_vdp_init(&transport);
     vdp_mode(129); vdp_set_pixel_coordinates(); vdp_cursor_enable(false);
     vdp_define_colour(0,255,0,0,0); vdp_define_colour(1,255,play?255:0,play?0:100,0);
     vdp_define_colour(2,255,80,255,80); vdp_define_colour(3,255,255,255,255);
@@ -326,16 +322,16 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     variant=initial_variant;
     select_mode(initial_mode);
 #ifndef AGONZONE_RELEASE_BUILD
-    if(bench.scene==BENCH_REF && !object_failed) {
+    if(bench.scene==BENCH_REF && !object_failed && !sync_error) {
         if(!ref_check(origin)) bench.ref=0;
         step=steps=1;
-        warm_start=getsysvar_time();
+        warm_start=av_vdp_now();
     }
 #endif
     battle=(Battle){0};
     unsigned menu_key=0;
     int title=play==START_TITLE;
-    if(title) {
+    if(title && !sync_error) {
         play=1;
         arcade.held=AUTO_KEY|DIAG_KEY|PAUSE_KEY;
         if(options.automatic) {
@@ -350,27 +346,27 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     snprintf(hud,sizeof hud,"%s G:path 2 CPU 3 VDP 4 BUF Q",names[mode]);
     if(object_failed) memcpy(timing,"P unavailable",sizeof "P unavailable");
 #endif
-    uint32_t start=getsysvar_time(),report=start;
+    uint32_t start=av_vdp_now(),report=start;
     DEV_ONLY(uint32_t last=start;)
     player=(Player){.clock=start};
     sight_clock=0;
     enemy=(Enemy){0};
-    if(title && (!menu_key || menu_key>=DEMO_START)) {
+    if(!sync_error && title && (!menu_key || menu_key>=DEMO_START)) {
         begin_play(menu_key);
         menu_key=0;
     }
-    else if(play) {
+    else if(!sync_error && play) {
         arcade.diagnostic=title;
         start_session();
     }
     shot=(Projectile){0};
     impacts=(ImpactPool){0};
-    DEV_ONLY(if(bench.scene) bench.init=getsysvar_time()-bench.init;)
-    while(1) {
+    DEV_ONLY(if(bench.scene) bench.init=av_vdp_now()-bench.init;)
+    while(!sync_error) {
 #ifndef AGONZONE_RELEASE_BUILD
         if(bench.scene && (object_failed || (bench.scene==BENCH_REF && !bench.ref))) break;
 #endif
-        uint32_t now=getsysvar_time();
+        uint32_t now=av_vdp_now();
 #ifndef AGONZONE_RELEASE_BUILD
         uint32_t dt=now-last;
         last=now;
@@ -489,7 +485,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         drain=drain || test_scores || chart || listen || end_window || measure || (load && recording);
 #endif
         if(gp_pending && drain) {
-            uint32_t check=getsysvar_time();
+            uint32_t check=av_vdp_now();
 #ifndef AGONZONE_RELEASE_BUILD
             if(recording) {
                 sample.part[LOOP]+=check-now;
@@ -559,6 +555,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #ifndef AGONZONE_RELEASE_BUILD
             if(bench.scene && menu_key!=AUTO_RESTART) { bench.aborted=1; break; }
 #endif
+            if(sync_error) break;
             if(title && (!menu_key || menu_key>=DEMO_START)) {
                 if(menu_key==AUTO_RESTART && !BENCH_ACTIVE) arcade.neutral=read_buttons();
                 begin_play(menu_key);
@@ -569,7 +566,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 game.release=!menu_key;
             }
             camera=origin; yaw=0;
-            player.clock=report=getsysvar_time();
+            player.clock=report=av_vdp_now();
             DEV_ONLY(last=report;)
             frames=0;
 #ifndef AGONZONE_RELEASE_BUILD
@@ -645,7 +642,8 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #else
             if(next_mode!=mode) select_mode(next_mode);
 #endif
-            frames=0; report=getsysvar_time();
+            if(sync_error) break;
+            frames=0; report=av_vdp_now();
             if(play) {
                 player.clock=report; /* exclude mode setup and replay pauses */
                 if(manual.fire && live_mode(mode) && !shot_busy(&shot) && !battle.dead && !game.release)
@@ -671,7 +669,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                  * due at this input sample (including a pending shot). */
                 uint32_t due=change?0:now-player.clock;
                 sound_init();
-                report=getsysvar_time();
+                report=av_vdp_now();
                 DEV_ONLY(last=report;)
                 if(arcade.demo) arcade.start+=report-now;
                 now=report;
@@ -690,7 +688,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 radar=(Radar){0};
                 sight_clock=0;
                 if(pair_bg) bg_reset();
-                last=getsysvar_time();
+                last=av_vdp_now();
             }
             window_start=last;
         }
@@ -722,7 +720,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         } else
 #endif
         if(DEV_ONLY(play && live_mode(mode) &&) !change) {
-            DEV_ONLY(uint32_t begin=recording?getsysvar_time():0;)
+            DEV_ONLY(uint32_t begin=recording?av_vdp_now():0;)
             unsigned steps=game_steps(&player,now);
 #ifndef AGONZONE_RELEASE_BUILD
             if(bench.scene==BENCH_PLAY) {
@@ -754,7 +752,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 sight_clock+=steps;
                 if(battle.world || game.state!=GAME_OVER) bg_advance(steps,1);
             }
-            DEV_ONLY(if(recording) ai_sample=record_simulation(trial,steps,getsysvar_time()-begin);)
+            DEV_ONLY(if(recording) ai_sample=record_simulation(trial,steps,av_vdp_now()-begin);)
             camera.x=player.x; camera.z=player.z; yaw=player.yaw;
         }
         DEV_ONLY(b_down=key=='b'||key=='B';)
@@ -771,7 +769,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         profile_active=(mode==CPU);
 #endif
 #ifndef AGONZONE_RELEASE_BUILD
-        uint32_t gstart=getsysvar_time();
+        uint32_t gstart=av_vdp_now();
 #ifdef AGONZONE_PROFILE
         if(profile_active) gstart=profile_now();
 #endif
@@ -859,7 +857,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
             saved_v=transformed; saved_l=lines; saved_o=visible;
         } else if(mode>=OBJ_R) {
             object_points(object_phase++,0,OBJ_COUNT);
-            xy_ticks=getsysvar_time()-gstart;
+            xy_ticks=av_vdp_now()-gstart;
             unsigned n=object_encode(cmd,mode,0,OBJ_COUNT);
             send_bytes(cmd,n);
         } else if(mode==VDP_BUF) {
@@ -872,11 +870,11 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         }
         /* CPU can go a full second without another HUD. Finish after one
          * geometry pass rather than letting an old echo reach its deadline. */
-        if(mode==CPU && gp_pending) complete_async(getsysvar_time());
+        if(mode==CPU && gp_pending) complete_async(av_vdp_now());
         if(sync_error) break;
         if(mode==VDP_UART || mode==VDP_BUF) { transformed=saved_v; lines=saved_l; visible=saved_o; }
         geometry=0;
-        uint32_t gtime=getsysvar_time()-gstart, gtx=tx_ticks;
+        uint32_t gtime=av_vdp_now()-gstart, gtx=tx_ticks;
         unsigned geom_bytes=mode>=OBJ_R?bytes-OBJ_PREFIX:bytes;
 #ifdef AGONZONE_PROFILE
         if(profile_active) { ++profile_frames; profile_geometry+=profile_delta(gstart+wait_ticks,profile_now()); }
@@ -887,7 +885,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         }
         if(sync_error) break;
         unsigned geom_bytes=bytes;
-        uint32_t fence,fence_start=getsysvar_time();
+        uint32_t fence,fence_start=av_vdp_now();
 #endif
         /* First geometry send has already handled D. Keep audio out of the
          * replay and geometry counters; TX is a subset of HUD_TX. */
@@ -904,16 +902,16 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         }
         DEV_ONLY(uint32_t audio_tx=0;)
         if(audio_bytes) {
-            DEV_ONLY(uint32_t before=getsysvar_time();)
-            mos_puts((const char *)sound_wire,audio_bytes,0);
+            DEV_ONLY(uint32_t before=av_vdp_now();)
+            submit(sound_wire,audio_bytes);
 #ifndef AGONZONE_RELEASE_BUILD
-            audio_tx=getsysvar_time()-before;
+            audio_tx=av_vdp_now()-before;
             tx_ticks+=audio_tx;
 #endif
         }
         unsigned forward_bytes=0;
         /* CPU mode sends only a periodic HUD, not geometry or per-frame fences. */
-        DEV_ONLY(if(mode!=CPU || getsysvar_time()-report>=120)) {
+        DEV_ONLY(if(mode!=CPU || av_vdp_now()-report>=120)) {
 #ifndef AGONZONE_RELEASE_BUILD
             if(!normal) test_hud(hud,timing,play,trial,preview,step,yaw);
             else
@@ -927,18 +925,9 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 emit(4);
             }
             emit(23); emit(0); emit(0xc3); flush();
-            fence_start=getsysvar_time();
-            if(variant>=ACK_GP) {
-                sync_error=send_poll(fence_start);
-                if(!sync_error && variant==ACK_GP) sync_error=confirm_poll(*gp);
-            }
-            else {
-                if(variant==ACK_FLUSH) vdp_flush_drawing_commands();
-                vdp_request_pixel_colour(0,0,true);
-            }
-            fence=getsysvar_time()-fence_start;
-            if(variant>=ACK_GP && fence>=GP_LIMIT) sync_error=GP_TIMEOUT;
-            gp_pending=variant==ACK_ASYNC;
+            if(sync_error) break;
+            fence_start=av_vdp_now();
+            fence=frame_fence(fence_start);
             forward_bytes=bytes+ack_bytes[variant]+audio_bytes;
         }
         if(finishing) commit_async();
@@ -969,13 +958,13 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
             else if(gp_pending) session.pending=session.active;
             else session_frame(fence_start+fence,session.active);
         }
-        if(sync_error) { gp_pending=0; break; }
+        if(sync_error) break;
         DEV_ONLY(uint32_t cpu_ticks=gtime-gtx-wait_ticks;)
         if(!gp_pending) {
             DEV_ONLY(hud_add(cpu_ticks,fence);)
             count_frame();
         }
-        now=getsysvar_time();
+        now=av_vdp_now();
         /* Fixed-length HUD in the isolated comparison, independent of FPS. */
         int reported=DEV_ONLY(trial!=RADAR_TEST && mode<OBJ_R &&) frames && now-report>=120;
         if(normal) {
@@ -1012,7 +1001,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
             pair_index++;
         }
         if(recording) {
-            tail=reported?getsysvar_time():now;
+            tail=reported?av_vdp_now():now;
             sample.report=reported;
             uint32_t *part=sample.part;
             uint32_t htx=tx_ticks-gtx;
@@ -1040,7 +1029,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         }
 #endif
     }
-    uint32_t elapsed=options.statistics?getsysvar_time()-start:0;
+    uint32_t elapsed=options.statistics?av_vdp_now()-start:0;
 #ifndef AGONZONE_RELEASE_BUILD
     if(sync_error && recording) recording->error=sync_error;
     recording=NULL;
@@ -1065,7 +1054,8 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     if(sync_error==REPLAY_LIMIT) printf("STOP: replay capacity exceeded\n");
     else
 #endif
-        if(sync_error) printf("%s-%c STOP: GP %s (err=%u)\n",names[mode],'A'+variant,
+        if(sync_error==PIXEL_TIMEOUT) printf("STOP: pixel timeout\n");
+        else if(sync_error) printf("%s-%c STOP: GP %s (err=%u)\n",names[mode],'A'+variant,
                               sync_error==GP_TIMEOUT?"timeout":"mismatch",(unsigned)sync_error);
     if(options.statistics DEV_ONLY(|| trial || step || !battle.world)) setup_print();
     else if(object_failed) printf("P unavailable: buffer check failed, ID 5A%02X\n",object_failed);

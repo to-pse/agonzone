@@ -11,14 +11,14 @@ static void sound_menu(unsigned key,int ok) {
     char tail[]={' ', ' ', ' ', ' ', ' ', ' ',23,0,(char)0xc3};
     tail[0]=key;
     if(key=='0' || key=='T') memcpy(tail+2,ok?"OK ":"ERR",3);
-    mos_puts(menu,sizeof menu-1,0);
-    mos_puts(tail,sizeof tail,0);
+    submit(menu,sizeof menu-1);
+    submit(tail,sizeof tail);
 }
 
 /* Diagnostic only: a second bare PLAY must fail, 9 + PLAY must work. */
 static int sound_busy_test(void) {
     if(!audio_barrier()) return 0;
-    sound_effects(sound_wire,getsysvar_time(),S_FIRE,0);
+    sound_effects(sound_wire,av_vdp_now(),S_FIRE,0);
     return audio_request(sound_wire,5)==1 && audio_request(sound_wire+5,10)==1 &&
            audio_request(sound_wire+5,10)==0 && audio_request(sound_wire,5)==1 &&
            audio_request(sound_wire+5,10)==1;
@@ -60,13 +60,13 @@ static int sound_test(void) {
         case 'M': bits=S_FIRE|S_KILL|S_BUMP|S_ALARM; break;
         default: edge=0; break;
         }
-        uint32_t now=getsysvar_time();
+        uint32_t now=av_vdp_now();
         uint8_t *p=sound_wire;
         if(sound.running || (edge && ((k>='1' && k<='3') || k=='M')))
             p=sound_motor(p,now,rev,0);
         if(edge && k=='R') p=sound_effects(p,now,S_FIRE,0);
         p=sound_effects(p,now,bits,blocked);
-        if(p!=sound_wire) mos_puts((const char *)sound_wire,p-sound_wire,0);
+        if(p!=sound_wire) submit(sound_wire,p-sound_wire);
         if(!passed) ok=0;
         if(edge) sound_menu(k,passed);
     }

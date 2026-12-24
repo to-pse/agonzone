@@ -50,29 +50,26 @@ static void object_routes(void) {
 static void object_release(int wait) {
     while(model_owned) {
         uint8_t clear[]={23,0,0xa0,BG_FIRST+BG_IDS+--model_owned,'Z',2};
-        mos_puts((const char *)clear,sizeof clear,0);
+        cleanup_bytes(clear,sizeof clear);
     }
     while(bg_owned) {
         uint8_t clear[]={23,0,0xa0,BG_FIRST+--bg_owned,'Z',2};
-        mos_puts((const char *)clear,sizeof clear,0);
+        cleanup_bytes(clear,sizeof clear);
     }
     while(radar_owned) {
         uint8_t clear[]={23,0,0xa0,RADAR_FIRST+--radar_owned,'Z',2};
-        mos_puts((const char *)clear,sizeof clear,0);
+        cleanup_bytes(clear,sizeof clear);
     }
     /* Drop all views before their source blocks. Also handles partial init. */
     while(object_owned) {
         uint8_t clear[]={23,0,0xa0,OBJ_FIRST+--object_owned,'Z',2};
-        mos_puts((const char *)clear,sizeof clear,0);
+        cleanup_bytes(clear,sizeof clear);
     }
-    if(wait) {
-        vdp_flush_drawing_commands();
-        vdp_request_pixel_colour(0,0,true);
-    }
+    if(wait) pixel_sync();
 }
 
 static int object_init(void) {
-    uint32_t start=getsysvar_time();
+    uint32_t start=av_vdp_now();
     object_routes();
     unsigned sent=0, id;
     hud_compile();
@@ -86,7 +83,7 @@ static int object_init(void) {
             uint8_t header[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,len,len>>8};
             memcpy(cmd,header,sizeof header);
             if(id<HUD_FIRST) memcpy(cmd+sizeof header,overlay_data(id),len);
-            mos_puts((const char *)cmd,sizeof header+len,0);
+            submit(cmd,sizeof header+len);
             if(!buffer_probe(id,len)) goto fail;
             sent+=sizeof header+len+9;
         } else if(id<=OBJ_DRAW) {
@@ -94,7 +91,7 @@ static int object_init(void) {
             unsigned len=id<OBJ_MOVE?4:2;
             uint8_t init[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,len,0,0,0,0,0};
             if(len==2) { init[14]=25; init[15]=id==OBJ_MOVE?4:5; }
-            mos_puts((const char *)init,14+len,0);
+            submit(init,14+len);
             sent+=14+len;
         } else {
             /* COPY_REF replaces the target (including the marker). */
@@ -111,7 +108,7 @@ static int object_init(void) {
                 }
             }
             refs[n++]=255; refs[n++]=255;
-            mos_puts((const char *)refs,n,0);
+            submit(refs,n);
             /* Literal length check before any SET: a missing target could
              * leave inline coordinate bytes in the command stream. */
             if(!buffer_probe(id,size)) goto fail;
@@ -133,7 +130,7 @@ static int object_init(void) {
         memcpy(cmd,header,sizeof header);
         if(sky) memcpy(cmd+sizeof header,bg_data(j),len);
         else radar_copy(cmd+sizeof header,j);
-        mos_puts((const char *)cmd,sizeof header+len,0);
+        submit(cmd,sizeof header+len);
         if(!buffer_probe(id,len)) goto fail;
         sent+=27+sizeof header+len+9;
         if(sky) extra+=27+sizeof header+len+9;
@@ -141,8 +138,8 @@ static int object_init(void) {
     unsigned before_models=sent;
     if(mode==FULL_P && (id=model_init(&sent))) goto fail;
     vdp_cursor_home();
-    vdp_flush_drawing_commands();
-    vdp_request_pixel_colour(0,0,true);
+    pixel_sync();
+    if(sync_error) return 0;
     object_init_bytes=base_bytes;
     if(radar_owned) {
         bg_init_bytes=extra;
@@ -150,7 +147,7 @@ static int object_init(void) {
         model_init_bytes=sent-before_models;
         radar_inits++;
     }
-    object_init_ticks+=getsysvar_time()-start;
+    object_init_ticks+=ack.end-start;
     object_inits++;
     return 1;
 fail:

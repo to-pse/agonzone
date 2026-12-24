@@ -38,7 +38,7 @@ static void play_start(void) {
     uint16_t seed=fixed_seed;
     game.high=hs_best();
     if(!seed) {
-        uint32_t now=getsysvar_time();
+        uint32_t now=av_vdp_now();
         seed=world_mix(now^(now>>16)^++games_started);
         if(!seed || seed==previous_seed) seed=previous_seed==65535?1:previous_seed+1;
         previous_seed=seed;
@@ -51,7 +51,7 @@ static void play_start(void) {
     if(arcade.active) battle.controller=&arcade.driver;
     DEV_ONLY(if(bench.scene==BENCH_PLAY) battle.input_hash=&bench.input;)
     if(BENCH_ACTIVE || options.report) session.starts++;
-    player.clock=getsysvar_time();
+    player.clock=av_vdp_now();
 }
 
 static void automation(int on) {
@@ -79,7 +79,7 @@ static void begin_play(unsigned reason) {
         seeded_game(seed);
         arcade.driver=(AutoPlayer){.helm.ai.rng=world_stream(seed,8)};
         battle.controller=&arcade.driver;
-        arcade.start=player.clock=getsysvar_time();
+        arcade.start=player.clock=av_vdp_now();
     } else {
         if(!arcade.active) arcade.neutral=0;
         play_start();

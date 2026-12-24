@@ -6,13 +6,13 @@
 #define AUDIO_LE(x) (uint8_t)(x),(uint8_t)((uint16_t)(x)>>8)
 
 static int audio_wait(volatile uint8_t *vars,uint8_t flag) {
-    uint32_t start=getsysvar_time();
+    uint32_t start=av_vdp_now();
     for(unsigned i=0;i<8192;i++) {
         uint8_t n=0;
         do {
             if(vars[sysvar_vdp_pflags]&flag) return 1;
         } while(++n);
-        if(getsysvar_time()-start>=60) break;
+        if(av_vdp_now()-start>=60) break;
     }
     return 0;
 }
@@ -20,7 +20,7 @@ static int audio_wait(volatile uint8_t *vars,uint8_t flag) {
 static int audio_request(const uint8_t *p,unsigned n) {
     volatile uint8_t *vars=mos_sysvars();
     vars[sysvar_vdp_pflags]&=~vdp_pflag_audio;
-    mos_puts((const char *)p,n,0);
+    submit(p,n);
     if(!audio_wait(vars,vdp_pflag_audio) || vars[sysvar_audioChannel]!=p[3]) return -1;
     return vars[sysvar_audioChannel+1];
 }
@@ -83,5 +83,5 @@ static int audio_channel(unsigned k,unsigned type,uint8_t *owned,unsigned *bytes
 
 static void audio_unbind(unsigned k) {
     uint8_t reset[]={AUDIO_HEAD(k,6),0,AUDIO_HEAD(k,7),0,AUDIO_HEAD(k,4),0};
-    mos_puts((const char *)reset,sizeof reset,0);
+    cleanup_bytes(reset,sizeof reset);
 }

@@ -177,18 +177,21 @@ static void hybrid_hud(const uint8_t *p,unsigned n) {
                 if(!param) assert(!memcmp(pos+15,"P unavailable",13));
                 assert(enemy.mode==ENEMY_AI && tank_frame.edges==40 && tank_frame.vertices==28);
                 assert(bg.wire==(param?42:186));
-                assert(visible==10 && uart_size==(param?494:841)+tank_frame.bytes+hud_wire+bg.wire);
+                unsigned base=widescreen?(param?568:961):(param?494:841);
+                assert(visible==(widescreen?11:10) && uart_size==base+tank_frame.bytes+hud_wire+bg.wire);
                 return;
             }
             assert(!memcmp(pos+10,"REF ",4));
-            if(requests>=9) assert(!memcmp(pos-8,param?" TX 1245":" TX 1945",8));
-            assert(visible==26 && transformed==169 && lines==243 && !fallbacks);
-            assert(uart_size==(param?1245:1945));
-            assert(param?(live==OBJ_IDS && effective_size==1945 && init_wire==INITIAL_BYTES+RADAR_BYTES+BG_BYTES+MODEL_SETUP):!live);
+            const char *tx=widescreen?(param?" TX 1291":" TX 2131"):(param?" TX 1245":" TX 1945");
+            if(requests>=9) assert(!memcmp(pos-8,tx,8));
+            assert(visible==(widescreen?28:26) && transformed==(widescreen?182:169) &&
+                   lines==(widescreen?268:243) && !fallbacks);
+            assert(uart_size==(param?(widescreen?1291:1245):ref_bytes()));
+            assert(param?(live==OBJ_IDS && effective_size==ref_bytes() && init_wire==INITIAL_BYTES+RADAR_BYTES+BG_BYTES+MODEL_SETUP):!live);
             const uint8_t *data=param?effective:uart;
             uint32_t hash=2166136261U;
-            for(unsigned i=0;i<1945;i++) hash=(hash^data[i])*16777619U;
-            assert(hash==0xabfc2c34U);
+            for(unsigned i=0;i<ref_bytes();i++) hash=(hash^data[i])*16777619U;
+            assert(hash==(widescreen?0x9b86098cU:0xabfc2c34U));
         }
         return;
     }
@@ -241,7 +244,7 @@ static void check_hybrid(unsigned scenario) {
         const Balance *b=&windows[ACK_ASYNC][param?FULL_P:FULL];
         assert(!sync_error && !b->error && b->count==32 && !b->detail);
         assert(b->frames==9 && b->flips==9 && requests==11);
-        assert(b->logical==9*1945 && b->sent==9*(param?1245:1945));
+        assert(b->logical==9*ref_bytes() && b->sent==9*(param?(widescreen?1291:1245):ref_bytes()));
         if(param) assert(!result && object_inits==1 && released==OBJ_IDS);
         else assert(object_failed==HUD_LAST && !object_inits && released==OBJ_IDS-1 && length[OBJ_IDS-1]==9);
         return;
@@ -399,11 +402,13 @@ static void check_scenes(void) {
     /* A SET/CALL must fit together, even if a pending D echo gates an
      * early automatic flush. Repeat with a missing echo. */
     vars[0x37]=254; variant=ACK_ASYNC;
+    av_vdp_init(&transport);
     for(int fail=0;fail<=1;fail++) {
         reset_scene();
         for(unsigned i=0;i<675;i++) used=plot(cmd+used,4,0,0)-cmd;
         phase=2; fault=fail?MISSING:NORMAL; failed=fail;
-        assert(!send_poll(clock_ticks)); gp_pending=1;
+        ack.start=clock_ticks;
+        assert(av_vdp_request_measured(&transport,&ack));
         MeshPoint p[8];
         for(unsigned i=0;i<8;i++) p[i]=(MeshPoint){10+i,20+i};
         int ok=emit_program(p,0);
