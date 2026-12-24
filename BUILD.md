@@ -56,7 +56,7 @@ Place **AGONVEC 0.1.10** (reference commit
 `03bac7adcc1f85eb8a4731178ea8afd211fd3d41`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
 selects `audio_external`, `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
-`rng16`, `scorestore`, `text_relative` and `vdp` through
+`rng16`, `scoreedit`, `scorestore`, `text_relative` and `vdp` through
 `mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
 `scorestore.c` pre-includes `include/score_io.h` to remember read errors
 even when a fallback file loads. Each variant builds its own objects under
@@ -220,6 +220,7 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
     "$work/vdp.o" "$work/scorestore.o" "$av/src/scorecodec.c" "$av/src/scores.c" \
+    "$av/src/scoreedit.c" \
     "$work/audio_external.o" "$work/resident_group.o" "$av/src/resident_io.c" \
     "$av/src/text_relative.c" "$av/src/text.c" "$av/src/plot.c" \
     "$av/src/display.c" "$av/src/font.c" \

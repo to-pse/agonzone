@@ -2,37 +2,23 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * AGONOIDS f522c674: arcade_tick, keyboard_buttons, center and menu_render.
  * The two post-game screens use the idle replay buffer, never a play frame. */
-static const char initials_charset[]=AV_SCORES_ALPHABET;
-enum { initials_charset_count=sizeof initials_charset-1,
-       INITIALS_TIMEOUT=15*60,
+enum { ENTRY_RATE=120,
        NAME_BYTES=3+18*6+4*6, CLOCK_BYTES=18*6 };
 typedef struct {
-    char name[4];
-    unsigned position,previous,repeat_dir,repeat_age,idle;
+    av_scoreedit edit;
+    av_tick now;
 } Entry;
 
-static int entry_tick(Entry *e,unsigned b) {
-    unsigned edge=b&~e->previous,dir=b&15;
-    e->previous=b;
-    if(dir!=e->repeat_dir) { e->repeat_dir=dir; e->repeat_age=0; }
-    else if(dir && ++e->repeat_age==18) {
-        edge|=dir;
-        e->repeat_age-=5;
-    }
-    if(b) e->idle=0;
-    else if(++e->idle>=INITIALS_TIMEOUT) return 1;
-    if(edge&4) e->position=(e->position+2)%3;
-    if(edge&8) e->position=(e->position+1)%3;
-    if(edge&3) {
-        unsigned k=strchr(initials_charset,e->name[e->position])-initials_charset;
-        k=(k+((edge&1)?1:initials_charset_count-1))%initials_charset_count;
-        e->name[e->position]=initials_charset[k];
-    }
-    if(edge&16) {
-        if(e->position==2) return 1;
-        e->position++;
-    }
-    return 0;
+/* Gate only fire on entry. Directions are live on the first step. */
+static void entry_init(Entry *e) {
+    e->now=0;
+    av_scoreedit_init(&e->edit,e->now,ENTRY_RATE,AV_INPUT_FIRE1,0);
+}
+
+/* Advance only for steps delivered by post_game, with mask input only. */
+static int entry_tick(Entry *e,unsigned buttons) {
+    e->now=(e->now+2)&AV_TICK_MAX;
+    return av_scoreedit_update(&e->edit,e->now,buttons,0);
 }
 
 static uint8_t *score_colour(uint8_t *p,unsigned colour) {
@@ -131,7 +117,8 @@ static uint8_t *entry_cell(uint8_t *p,unsigned i,char c,int active) {
 
 typedef struct { unsigned slots,size,position; char chars[5]; } EntryPage;
 
-static void draw_entry(EntryPage *page,const Entry *e,uint32_t score) {
+static void draw_entry(EntryPage *page,const Entry *entry,uint32_t score) {
+    const av_scoreedit *e=&entry->edit;
     int first=!page->size;
     if(first) {
         char line[11];
@@ -145,8 +132,8 @@ static void draw_entry(EntryPage *page,const Entry *e,uint32_t score) {
         p=column(p,320,425,12,"SAVE IN    S");
         page->slots=p-replay;
     }
-    unsigned seconds=(INITIALS_TIMEOUT-e->idle+59)/60;
-    char chars[]={e->name[0],e->name[1],e->name[2],'0'+seconds/10,'0'+seconds%10};
+    unsigned seconds=(av_scoreedit_remaining(e,entry->now)+ENTRY_RATE-1)/ENTRY_RATE;
+    char chars[]={e->initials[0],e->initials[1],e->initials[2],'0'+seconds/10,'0'+seconds%10};
     unsigned offset=page->slots,changed=0;
     for(unsigned i=0;i<5;i++) {
         if(i==3) {

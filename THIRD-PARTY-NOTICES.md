@@ -42,7 +42,7 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 Both builds compile `src/audio_external.c` (with `src/audio_internal.h`),
 `src/cli.c`, `src/clock.c`, `src/decimal.c`, `src/config.c`,
 `src/input_adl.asm`, `src/rng16_adl.asm`, `src/mos_env.c`, `src/mos_lookup.asm`, `src/scorestore.c`,
-`src/scorecodec.c` (with `src/scorecodec_internal.h`), `src/scores.c`,
+`src/scorecodec.c` (with `src/scorecodec_internal.h`), `src/scores.c`, `src/scoreedit.c`,
 `src/display.c`, `src/font.c`, `src/plot.c`, `src/text.c`, `src/text_relative.c`
 (with `src/plot_internal.h` and `src/text_internal.h`), `src/resident_group.c`,
 `src/resident_io.c` and `src/vdp.c` (including `src/resident_internal.h`,

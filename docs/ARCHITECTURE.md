@@ -15,7 +15,7 @@ moving a function or adding a new global.
 | [attract.inc](../src/attract.inc), [play.inc](../src/play.inc), [input.inc](../src/input.inc) | Title, demo and game entry, input sampling, pause, Auto-Play and manual takeover. |
 | [gameplay.c](../src/gameplay.c), [gameplay.h](../include/gameplay.h) | Fixed-step movement, collision candidates, shots, combat and shared state types. |
 | [cycle.inc](../src/cycle.inc), [world.inc](../src/world.inc) | Game progression, terrain generation, placement and local coordinates. |
-| [highscore.c](../src/highscore.c), [score_screen.inc](../src/score_screen.inc) | Persistent table and initials entry. See [eligibility and recovery](../GUIDE.md#playing-and-saving-scores). |
+| [highscore.c](../src/highscore.c), [score_screen.inc](../src/score_screen.inc) | Persistent table and initials page. AGONVEC `scoreedit` handles mask input, repeats and the action timeout at two ticks per UI step. AGONZONE draws the fixed slots. See [eligibility and recovery](../GUIDE.md#playing-and-saving-scores). |
 | [session.inc](../src/session.inc), [csv.inc](../src/csv.inc) | Aggregate confirmed play, format reports and write files. Development adds [suite orchestration](../src/dev/benchmark.inc). |
 
 `begin_play()` distinguishes a manual start, Auto restart and demo.

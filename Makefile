@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := audio_external cli clock config input mos_env resident_group rng16 scorestore text_relative vdp
+override AGONVEC_MODULES := audio_external cli clock config input mos_env resident_group rng16 scoreedit scorestore text_relative vdp
 ifeq ($(BUILD),development)
 override AGONVEC_MODULES += audio_diagnostics benchmark benchmark_csv
 META := $(OBJDIR)/meta
@@ -141,6 +141,8 @@ SCORE_OBJS := $(addprefix $(OBJDIR)/agonvec/,scorecodec.o scorestore.o)
 $(SCORE_OBJS): $(AGONVEC_ROOT)/src/scorecodec_internal.h
 $(SCORE_OBJS) $(OBJDIR)/highscore.o: $(AV_HEADERS)/scorecodec.h
 $(SCORE_OBJS) $(OBJDIR)/highscore.o $(OBJDIR)/main.o $(OBJDIR)/agonvec/scores.o: $(AV_HEADERS)/scores.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/scoreedit.o: $(AV_HEADERS)/scoreedit.h
+$(OBJDIR)/agonvec/scoreedit.o: $(addprefix $(AV_HEADERS)/,scores.h input.h clock.h)
 $(OBJDIR)/highscore.o $(OBJDIR)/agonvec/scorestore.o: $(AV_HEADERS)/scorestore.h
 # Observe errors even when a later recovery file loads successfully.
 STORE_FLAGS := -include include/score_io.h

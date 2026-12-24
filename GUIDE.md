@@ -57,10 +57,12 @@ Only a positive score that fits in the top ten qualifies; equal scores go
 after earlier ones. Demos, fixed seeds, any Auto use in that game and
 Development measurement or CPU/replay runs are ineligible. The live display,
 statistics/report options and `R`/`E` controls alone do not prevent entry.
-Initials start at
-`AAA`. Up/down cycles letters, digits and punctuation; left/right selects
-a position. Fire on the third character confirms. After 15 seconds without
-input, the current initials are accepted.
+Initials start at `AAA`. Up/down cycles letters, digits and punctuation;
+left/right selects a position. Fire advances or confirms on the third
+character. The game accepts the initials 15 seconds after entry or the
+last edit, move or advance. Direction repeats restart the countdown;
+holding fire does not. An edit on the deadline is too late to change
+the saved initials.
 
 Use a writable SD root. The game looks for valid scores in `/agonzone.hi`,
 then `/agonzone.bak`, then `/agonzone.tmp`. It verifies a temporary file

@@ -251,24 +251,33 @@ static void check_storage(void) {
     assert(highscores.count==10 && highscores.entries[9].score==UINT32_MAX);
     mode=FULL;
     assert(show_scores(9,1)<sizeof replay);
-    Entry e={.name="AAA"};
+    Entry e;
+    entry_init(&e);
     EntryPage page={0};
     draw_entry(&page,&e,3888888888UL);
     assert(page.size<4800);
-    for(unsigned i=0;i<initials_charset_count;i++) {
+    for(unsigned i=0;i<sizeof AV_SCORES_ALPHABET-1;i++) {
+        assert(e.edit.initials[0]==AV_SCORES_ALPHABET[i]);
         assert(!entry_tick(&e,1));
         draw_entry(&page,&e,3888888888UL);
         assert(!entry_tick(&e,0));
     }
-    assert(!strcmp(e.name,"AAA"));
-    assert(!entry_tick(&e,4) && e.position==2);
-    assert(!entry_tick(&e,8) && !e.position);
+    assert(!memcmp(e.edit.initials,"AAA",3));
+    assert(!entry_tick(&e,4) && e.edit.position==2);
+    assert(!entry_tick(&e,8) && !e.edit.position);
     for(unsigned i=0;i<24;i++) {
         assert(!entry_tick(&e,1));
-        assert(e.name[0]==(i<18?'B':i<23?'C':'D'));
+        assert(e.edit.initials[0]==(i<18?'B':i<23?'C':'D'));
     }
-    for(unsigned i=1;i<INITIALS_TIMEOUT;i++) assert(!entry_tick(&e,0));
-    assert(entry_tick(&e,0));
+    for(unsigned i=1;i<900;i++) assert(!entry_tick(&e,0));
+    assert(entry_tick(&e,0) && e.edit.status==AV_SCOREEDIT_TIMEOUT);
+
+    /* A new action on the deadline loses, even after holding fire. */
+    entry_init(&e);
+    for(unsigned i=1;i<900;i++) assert(!entry_tick(&e,16));
+    assert(av_scoreedit_remaining(&e.edit,e.now)==2);
+    assert(entry_tick(&e,1) && e.edit.status==AV_SCOREEDIT_TIMEOUT);
+    assert(!e.edit.position && !memcmp(e.edit.initials,"AAA",3));
 }
 
 static unsigned score_script,score_frames,score_bytes,score_size,score_pending;
@@ -285,13 +294,19 @@ static void check_text_programs(void) {
 
     /* Replace the title, then change the active name cell and both
      * countdown digits. Neither partial update may re-upload the page. */
-    Entry e={.name="A8 ",.position=1};
+    Entry e;
+    entry_init(&e);
+    /* Prepare the display fixture using the library's direct input. */
+    assert(!av_scoreedit_update(&e.edit,e.now,0,'A'));
+    assert(!av_scoreedit_update(&e.edit,e.now,0,'8'));
+    assert(!av_scoreedit_update(&e.edit,e.now,0,' '));
+    assert(!entry_tick(&e,4) && e.edit.position==1);
     EntryPage page={0};
     draw_entry(&page,&e,1288);
     assert(page.size==4029 && score_frames==1 && !pen_valid);
-    e.position=2;
+    assert(!entry_tick(&e,8) && e.edit.position==2);
     draw_entry(&page,&e,1288);
-    e.idle=6*60; /* 15 -> 09 */
+    for(unsigned i=0;i<6*60;i++) assert(!entry_tick(&e,0)); /* 15 -> 09 */
     draw_entry(&page,&e,1288);
     draw_entry(&page,&e,1288);
     assert(score_frames==3 && cursor_queries==probes_before+4);

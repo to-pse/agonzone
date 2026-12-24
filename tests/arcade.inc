@@ -219,14 +219,15 @@ static void check_ports(void) {
     assert(session.count.lo==6 && !session.errors);
 
     /* Initials: only the current port and keyboard count as activity. */
-    Entry e={.name="AAA",.previous=16};
+    Entry e;
+    entry_init(&e);
     matrix[12]=0;
     port=0xdf7d;
-    assert(!entry_tick(&e,read_buttons()) && e.idle==1);
+    assert(!entry_tick(&e,read_buttons()) && av_scoreedit_remaining(&e.edit,e.now)==1798);
     port=0xfffe;
-    assert(!entry_tick(&e,read_buttons()) && !strcmp(e.name,"BAA"));
+    assert(!entry_tick(&e,read_buttons()) && !memcmp(e.edit.initials,"BAA",3));
     port=0xefff;
-    assert(!entry_tick(&e,read_buttons()) && e.position==1);
+    assert(!entry_tick(&e,read_buttons()) && e.edit.position==1);
 
     /* A Space start keeps port 2. Fire 2 cannot start or shoot. */
     port=0x3fff;

@@ -17,7 +17,8 @@ static int post_game(void) {
     replay_size=chunk_count=0;
 #endif
     if(rank>=0) {
-        Entry e={.name="AAA",.previous=16};
+        Entry e;
+        entry_init(&e);
         EntryPage page={0};
         draw_entry(&page,&e,game.score);
         uint32_t last=av_vdp_now();
@@ -32,7 +33,7 @@ static int post_game(void) {
             while(steps-- && !done) done=entry_tick(&e,b);
             if(!done) draw_entry(&page,&e,game.score);
         }
-        failed=!hs_insert(e.name,game.score);
+        failed=!hs_insert(e.edit.initials,game.score);
     }
     return attract(0,rank,failed);
 }

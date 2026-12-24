@@ -9,6 +9,7 @@
 #include <agonvec/mos_input.h>
 #include <agonvec/resident_group.h>
 #include <agonvec/rng16.h>
+#include <agonvec/scoreedit.h>
 #include <agonvec/text_relative.h>
 #include <agonvec/vdp.h>
 #include "wireframe.h"

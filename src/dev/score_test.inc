@@ -18,10 +18,12 @@ static int score_test(void) {
     ok&=board[1].value==UINT32_MAX && board[1].cell[0]==15 && board[1].cell[9]==16;
     used=0; /* dry run; no more game frames in this diagnostic */
     replay_size=chunk_count=0;
-    Entry e={.name="AAA",.previous=16};
+    Entry e;
     EntryPage page={0};
-    for(unsigned i=0;i<=INITIALS_TIMEOUT;i++) ok&=!entry_tick(&e,16);
-    ok&=!e.position && !e.idle;
+    entry_init(&e);
+    for(unsigned i=1;i<900;i++) ok&=!entry_tick(&e,16);
+    ok&=entry_tick(&e,16) && e.edit.status==AV_SCOREEDIT_TIMEOUT && !e.edit.position;
+    entry_init(&e);
     draw_entry(&page,&e,4000000000UL);
     entry_tick(&e,0);
     entry_tick(&e,1);
@@ -29,13 +31,13 @@ static int score_test(void) {
     draw_entry(&page,&e,4000000000UL);
     entry_tick(&e,16);
     entry_tick(&e,16);
-    ok&=e.position==1 && !strcmp(e.name,"BAA");
+    ok&=e.edit.position==1 && !memcmp(e.edit.initials,"BAA",3);
     draw_entry(&page,&e,4000000000UL);
     entry_hash=score_hash(page.size);
     entry_tick(&e,0);
     entry_tick(&e,16);
     entry_tick(&e,0);
-    ok&=entry_tick(&e,16) && e.position==2;
+    ok&=entry_tick(&e,16) && e.edit.position==2 && e.edit.status==AV_SCOREEDIT_CONFIRMED;
     table_hash=score_hash(show_scores(1,0));
     ok&=widescreen ? entry_hash==0x9901e34fUL && table_hash==0x47e06fa5UL
                    : entry_hash==0x05e28887UL && table_hash==0x204c3f1aUL;
