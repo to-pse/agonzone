@@ -12,6 +12,9 @@
 #include "textformat.h"
 #include "version.h"
 #include "profile.h"
+#ifndef AGONZONE_RELEASE_BUILD
+#include <agonvec/benchmark_run.h>
+#endif
 #ifdef AGONZONE_PROFILE
 #include "dev/profile.inc"
 #endif
@@ -32,7 +35,7 @@ static GameOptions options;
 #ifndef AGONZONE_RELEASE_BUILD
 enum { QUICK_SUITE=1, FULL_SUITE, SOUND_PAIR, MOTOR_PAIR };
 enum { BENCH_REF=1, SUP, MSL, UFO, AUDIO, WLD_A, WLD_B, WLD_C, SKY, RADAR, BENCH_PLAY };
-enum { BENCH_STEPS=3600 };
+static av_benchmark_run play_run;
 static struct {
     uint8_t scene,renderer,reverse,range,fade,aborted;
     uint32_t input,init,ref;
@@ -380,7 +383,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #ifndef AGONZONE_RELEASE_BUILD
         if(bench.scene) {
             if(quit) bench.aborted=1;
-            if(session.steps==BENCH_STEPS) quit=1;
+            if(bench.scene==BENCH_PLAY && !av_benchmark_can_step(&play_run)) quit=1;
             key=0;
         }
         if(step || trial) key=0;
@@ -720,8 +723,11 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
             DEV_ONLY(uint32_t begin=recording?getsysvar_time():0;)
             unsigned steps=game_steps(&player,now);
 #ifndef AGONZONE_RELEASE_BUILD
-            if(bench.scene==BENCH_PLAY && steps>BENCH_STEPS-session.steps)
-                steps=BENCH_STEPS-session.steps;
+            if(bench.scene==BENCH_PLAY) {
+                /* Keep the stepper's batch intact, bounded by the PLAY budget. */
+                uint32_t left=play_run.budget-play_run.completed;
+                if(steps>left) steps=left;
+            }
             if(preview || trial) test_step(preview,trial,steps,manual);
             else
 #endif
@@ -735,6 +741,13 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                            NULL,NULL,NULL,0,&impacts,&enemy,NULL,&battle);
 #endif
                 if(battle.world && game.state==GAME_OVER) steps=terrain.final_step;
+#ifndef AGONZONE_RELEASE_BUILD
+                if(bench.scene==BENCH_PLAY && session.active) {
+                    /* A game over can end the batch early. Count only completed updates. */
+                    for(unsigned i=0;i<steps;i++) av_benchmark_step_done(&play_run);
+                    session.steps=play_run.completed;
+                } else
+#endif
                 if(session.active && (BENCH_ACTIVE || options.report)) session.steps+=steps;
                 sight_clock+=steps;
                 if(battle.world || game.state!=GAME_OVER) bg_advance(steps,1);
@@ -1074,7 +1087,7 @@ int main(int argc,char **argv) {
     (void)argc; (void)argv;
     return agonzone_projection_test();
 #else
-    GameOptions parsed={0};
+    ParsedOptions parsed={0};
     av_cli_args args;
     switch(av_cli_parse(&args,argc,argv,cli_options,&parsed)) {
         case AV_CLI_VERSION:
@@ -1110,23 +1123,28 @@ int main(int argc,char **argv) {
     }
     const av_config_profile *profile=NULL;
 #ifndef AGONZONE_RELEASE_BUILD
-    if(parsed.benchmark && parsed.mute) {
+    if(parsed.suite && parsed.game.mute) {
         puts("Benchmark requires sound");
         return 1;
     }
     /* Skip the environment for suites without locking an explicit CLI aspect. */
     static const av_config_profile suite={AV_ASPECT_UNSET};
-    if(parsed.benchmark) profile=&suite;
+    av_benchmark_result result;
+    if(parsed.suite) {
+        if(resolve_suite(&result,parsed.suite,args.seed)!=AV_BENCHMARK_OK) return 1;
+        parsed.game.benchmark=result.profile->id;
+        profile=&suite;
+    }
 #endif
     av_config config;
     if(av_config_resolve(&config,&args.config,profile,aspect_env,NULL)!=AV_CONFIG_OK)
         return 1;
-    options=parsed;
+    options=parsed.game;
     fixed_seed=args.seed;
     widescreen=config.aspect.value==AV_ASPECT_16_9;
 #ifndef AGONZONE_RELEASE_BUILD
     memset(&bench,0,sizeof bench);
-    if(options.benchmark) return benchmark_suite();
+    if(options.benchmark) return benchmark_suite(&result);
 #endif
     int status=run(FULL_P,ACK_ASYNC,START_TITLE);
     if(options.report && !session_export(status)) return 1;

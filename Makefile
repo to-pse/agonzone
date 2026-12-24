@@ -29,13 +29,13 @@ EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
 override AGONVEC_MODULES := cli config mos_env
+ifeq ($(BUILD),development)
+override AGONVEC_MODULES += benchmark
+endif
 include $(AGONVEC_DIR)/mk/agonvec.mk
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
 ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.4")
 $(error AGONVEC 0.1.4 required)
-endif
-ifeq ($(BUILD),development)
-AGONVEC_CPPFLAGS += -DAGONVEC_CLI_OPTIONAL_VALUES=1
 endif
 
 include $(shell agondev-config --makefile)
@@ -113,6 +113,11 @@ $(OBJDIR)/main.o $(OBJDIR)/agonvec/mos_env.o: $(AV_HEADERS)/mos_env.h $(AV_HEADE
 $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/decimal.o: $(AV_HEADERS)/decimal.h
 $(OBJDIR)/agonvec/mos_env.o: $(AGONVEC_ROOT)/src/mos_lookup.h
 $(OBJDIR)/agonvec/mos_lookup.o: $(INCLUDEDIR)/agon/mos.inc
+ifeq ($(BUILD),development)
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/benchmark.o: $(AV_HEADERS)/benchmark.h
+$(OBJDIR)/main.o: $(AV_HEADERS)/benchmark_run.h
+$(OBJDIR)/agonvec/benchmark.o: $(addprefix $(AV_HEADERS)/,cli.h config.h env.h decimal.h)
+endif
 $(AGONVEC_OBJS): $(RT_HEADERS)
 $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.c
 	$(V)$(CC) $(CFLAGS) $< -c -o $@

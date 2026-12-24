@@ -10,12 +10,17 @@ static av_env_status aspect_env(void *ctx,const char *name,char *dst,size_t capa
     return av_mos_env_read(ctx,name,dst,capacity);
 }
 
+typedef struct {
+    GameOptions game;
+    DEV_ONLY(const av_benchmark_profile *suite;)
+} ParsedOptions;
+
 /* All handlers update the caller's scratch copy, never the running game. */
 #define CLI_FLAG(handler,name,field,enabled) \
     static av_cli_status handler(av_cli_args *args,void *ctx,const char *value) { \
         (void)args; (void)value; \
-        GameOptions *o=ctx; \
-        o->field=enabled; \
+        ParsedOptions *o=ctx; \
+        o->game.field=enabled; \
         return AV_CLI_OK; \
     } \
     static const av_cli_option handler##_option={name,NULL,"",handler}
@@ -33,30 +38,49 @@ CLI_FLAG(cli_statistics,"statistics",statistics,1);
 
 static av_cli_status cli_report(av_cli_args *args,void *ctx,const char *value) {
     (void)args; (void)value;
-    GameOptions *o=ctx;
-    o->report=o->statistics=1;
+    ParsedOptions *o=ctx;
+    o->game.report=o->game.statistics=1;
     return AV_CLI_OK;
 }
 
 static av_cli_status cli_auto(av_cli_args *args,void *ctx,const char *value) {
     (void)args;
-    GameOptions *o=ctx;
-    if(!strcmp(value,"off")) o->automatic=0;
-    else if(!strcmp(value,"full")) o->automatic=1;
+    ParsedOptions *o=ctx;
+    if(!strcmp(value,"off")) o->game.automatic=0;
+    else if(!strcmp(value,"full")) o->game.automatic=1;
     else return AV_CLI_INVALID;
     return AV_CLI_OK;
 }
 
 #ifndef AGONZONE_RELEASE_BUILD
+/* Both aspects are reference settings. Only PLAY accepts a seed override. */
+static const av_benchmark_profile suites[]={
+    {"quick",QUICK_SUITE,3600,42,true,AV_BENCHMARK_SEED},
+    {"full",FULL_SUITE,3600,42,true,AV_BENCHMARK_SEED},
+    {"sound",SOUND_PAIR,0,0,true,0},
+    {"motor",MOTOR_PAIR,0,0,true,0},
+    {0}
+};
+
 static av_cli_status cli_benchmark(av_cli_args *args,void *ctx,const char *value) {
     (void)args;
-    GameOptions *o=ctx;
-    if(!value || !strcmp(value,"quick")) o->benchmark=QUICK_SUITE;
-    else if(!strcmp(value,"full")) o->benchmark=FULL_SUITE;
-    else if(!strcmp(value,"sound")) o->benchmark=SOUND_PAIR;
-    else if(!strcmp(value,"motor")) o->benchmark=MOTOR_PAIR;
-    else return AV_CLI_INVALID;
-    return AV_CLI_OK;
+    ParsedOptions *o=ctx;
+    /* Reject unknown names here, before a later option can mask the error. */
+    for(const av_benchmark_profile *p=suites;p->name;p++) {
+        if(!value || !strcmp(value,p->name)) {
+            o->suite=p;
+            return AV_CLI_OK;
+        }
+    }
+    return AV_CLI_INVALID;
+}
+
+static av_benchmark_status resolve_suite(av_benchmark_result *result,
+                                         const av_benchmark_profile *suite,uint16_t seed) {
+    av_benchmark_cli request={.requested=true,.name=suite->name};
+    /* A validated seed is legal but has no effect on the two audio pairs. */
+    av_cli_args effective={.seed=suite->seed?seed:0};
+    return av_benchmark_resolve(result,suites,&request,&effective);
 }
 #endif
 

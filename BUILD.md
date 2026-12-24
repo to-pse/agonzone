@@ -57,7 +57,9 @@ Place **AGONVEC 0.1.4** (reference commit
 selects `cli`, `config` and `mos_env` through `mk/agonvec.mk`, which also
 selects `decimal`. Each variant builds its own C and assembly objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
-Only Development enables optional CLI values for `--benchmark`.
+Only Development selects `benchmark`, which enables optional CLI values for
+`--benchmark`. It links `benchmark.c` and uses the inline PLAY step controller
+from `benchmark_run.h`.
 
 Run `make` from the AGONZONE root for the default Release build. For clean builds:
 
@@ -154,13 +156,13 @@ aspect variable, input, timing, storage and VDP responses.
 rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 av=${AGONVEC_DIR:-../agonvec}
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude \
-    -I"$av/include" -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
+    -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
-    "$av/src/config.c" -lm -o "$work/frame"
+    "$av/src/config.c" "$av/src/benchmark.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
@@ -188,16 +190,21 @@ runbin agonzone.bin --benchmark=motor
 
 | Profile | Successful run |
 |---|---|
-| `quick` (also bare `--benchmark`) | 16 rows: reference, paired tank/super, missile, saucer, audio and three world tests, then Auto-Play. |
-| `full` | 85 rows: both renderers, both pair orders, extra panorama, radar and world cases, then Auto-Play. |
-| `sound` | Two rows: audio off versus full synthesized audio. |
-| `motor` | Two rows: audio off versus motors only. |
+| `quick` (also bare `--benchmark`) | 16 rows: reference, paired tank/super, missile, saucer, audio and three world tests, then 3,600 PLAY steps. |
+| `full` | 85 rows: both renderers, both pair orders, extra panorama, radar and world cases, then 3,600 PLAY steps. |
+| `sound` | Two rows: audio off versus full synthesized audio. No PLAY. |
+| `motor` | Two rows: audio off versus motors only. No PLAY. Schema 1 retains `profile=sound` and `variant=MOTOR` for the motor leg. |
+
+The [profile table](src/cli.inc) fixes the step budgets. Both 4:3 and 16:9
+are reference settings. The default PLAY seed is 42; specifying 42 preserves
+reference status, while a different PLAY seed makes the run modified.
+Dynamic world fixtures always use 42. Sound and Motor accept a valid seed
+but ignore it. This classification is independent of historical hardware captures.
 
 Benchmarks require sound enabled. They control Auto-Play, disable live
 diagnostics and scores, collect statistics and replace any `--report` request
 with a suite CSV. Suites ignore `AgonVec$Aspect` and use 4:3 unless
-`--aspect` is specified. Aspect applies throughout; `--seed` affects only the
-3,600-step PLAY run (default 42). `Q` or `Esc` aborts. Check `Benchmark OK`,
+`--aspect` is specified. Aspect applies throughout. `Q` or `Esc` aborts. Check `Benchmark OK`,
 the printed CSV path, expected row count, row statuses and GP errors. Reject
 aborted, incomplete or failed runs.
 

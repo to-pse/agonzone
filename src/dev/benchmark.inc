@@ -85,7 +85,8 @@ static const char *check_scene(void) {
         if(!bench.ref || b->ticks<WINDOW_TICKS || !b->frames || !balance_ok(b,mode,variant) ||
            b->logical!=b->frames*(widescreen?2131UL:1945UL)) return "REF_CHECK";
     } else if(bench.scene==BENCH_PLAY) {
-        if(session.steps!=BENCH_STEPS || !session.starts || session.errors || session.saturated ||
+        if(play_run.status!=AV_BENCHMARK_COMPLETE || session.steps!=play_run.budget ||
+           !session.starts || session.errors || session.saturated ||
            !session.count.lo || session.config.seed!=fixed_seed || session.config.auto_play!=1 ||
            session.config.diag || session.config.sound!=1 ||
            session.config.path!=FULL_P*VARIANTS+ACK_ASYNC) return "PLAY_CHECK";
@@ -111,7 +112,11 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
     bench.init=getsysvar_time();
     run(renderer,ACK_ASYNC,scene==BENCH_PLAY?START_TITLE:START_REF);
     suite_error=check_scene();
-    if(scene==BENCH_PLAY) return !suite_error;
+    if(scene==BENCH_PLAY) {
+        if(bench.aborted) av_benchmark_abort(&play_run);
+        else if(suite_error) av_benchmark_fail(&play_run);
+        return !suite_error;
+    }
     unsigned legs=scene==BENCH_REF?1:pair_leg==2?2:pair_leg+1;
     for(unsigned k=0;k<legs;k++) {
         if(result_count>=MAX_WINDOWS) { suite_error="CAPACITY"; return 0; }
@@ -153,11 +158,11 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
 
 static int export_csv(int suite,const char *error);
 
-static int benchmark_suite(void) {
+static int benchmark_suite(const av_benchmark_result *result) {
     int full=options.benchmark==FULL_SUITE;
     options.statistics=options.automatic=options.no_scores=1;
     options.diag=0;
-    if(!fixed_seed) fixed_seed=42;
+    fixed_seed=result->seed;
     result_count=world_count=0;
     if(options.benchmark==SOUND_PAIR || options.benchmark==MOTOR_PAIR) {
         measure_scene(AUDIO,FULL_P,0,2,0);
@@ -172,6 +177,7 @@ static int benchmark_suite(void) {
     }
     if(full) for(unsigned i=0;i<5;i++)
         if(!measure_scene(WLD_B,FULL_P,0,i,i==2)) goto done;
+    if(!av_benchmark_run_init(&play_run,result)) { suite_error="PLAY_CHECK"; goto done; }
     measure_scene(BENCH_PLAY,FULL_P,0,2,0);
 done:
     if(bench.scene==BENCH_PLAY) {
