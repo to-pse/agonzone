@@ -56,6 +56,7 @@ static struct {
     AutoPlayer driver;
     uint32_t start;
     uint8_t demo,index,disabled,active,used,diagnostic,paused,held,neutral,refresh,start_fire;
+    uint8_t super_title;
 } arcade;
 static Battle battle;
 static Game game;
@@ -565,7 +566,10 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 battle.disabled=arcade.disabled;
                 battle.controller=NULL;
                 arcade.demo=0;
-                menu_key=demo_fire?0:attract(1,-1,0);
+                if(!demo_fire) {
+                    arcade.super_title^=1;
+                    menu_key=attract(1,-1,0);
+                }
             } else menu_key=post_game();
 #ifndef AGONZONE_RELEASE_BUILD
             if(bench.scene && menu_key!=AUTO_RESTART) { bench.aborted=1; break; }

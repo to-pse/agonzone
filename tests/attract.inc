@@ -1,11 +1,11 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
 static uint8_t menu_input(void) {
-    /* Sample the first rotation, both boundaries, then repeat. */
+    /* Sample the first rotation, then release and start on the score page. */
     /* The rotation's point deadline and reply now consume two clock
      * samples. Keep the second turn at age 1198, just before expiry. */
-    static const unsigned advance[]={8,1182,0,1198,1198,0,0,0};
-    static const unsigned images[]={1,2,3,4,5,6,6,6};
+    static const unsigned advance[]={8,1182,0,0,0,1190,0,0};
+    static const unsigned images[]={1,2,3,4,4,4,4,4};
     if(game.lives) {
         assert(menu_step>=8 && !shot_busy(&shot) && arcade.start_fire);
         assert(active_port==(menu_case==2?AV_JOY_2:AV_JOY_1));
@@ -33,12 +33,12 @@ static void check_menu(unsigned scenario) {
     int result=scenario==2?run(FULL,ACK_GP,START_TITLE):launch();
     assert(result==(scenario==3) && !live && !gp_pending && sd_opens==3 && !sd_writes);
     assert(game.lives==START_LIVES && !game.score && battle.disabled);
-    assert(menu_sync==title_frames && title_frames==4);
+    assert(menu_sync==title_frames && title_frames==3);
     assert(mode==(scenario==1?FULL_P:FULL) && variant==(scenario==2?ACK_GP:ACK_ASYNC));
     if(scenario==1) {
-        /* FULL-P setup, one late claim, then four page length checks.
+        /* FULL-P setup, one late claim, then two page length checks.
          * Page writes add neither a renewal claim nor a point fence. */
-        assert(cursor_queries==231+2+4 && point_queries==1+title_frames+1);
+        assert(cursor_queries==231+2+2 && point_queries==1+title_frames+1);
         assert(released==OBJ_IDS+1 && group_closed());
     }
     if(scenario==3) assert(length[OBJ_IDS]==9 && object_failed==SCORE_PAGE);

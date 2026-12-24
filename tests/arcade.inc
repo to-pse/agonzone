@@ -286,6 +286,7 @@ static uint8_t demo_keys(void) {
     assert(frame++<600);
     if(!arcade.demo) {
         if(stage==3) {
+            assert(!arcade.super_title); /* Start interrupted the third demo. */
             assert(terrain.seed==230 && !arcade.active && !arcade.used && !games_started);
             assert(!shot_busy(&shot) && !game.score && game.high==hs_best());
             assert(!player.x && !player.z && !player.yaw && !impacts.live && !battle.dead);
@@ -301,6 +302,7 @@ static uint8_t demo_keys(void) {
     assert(battle.controller && !games_started && !session.count.lo);
     if(!age++) {
         assert(terrain.seed==(stage==0?42:stage==1?1:65535));
+        assert(arcade.super_title==(stage==1));
         if(stage<2) return 0;
         return 'G';
     }
@@ -466,6 +468,10 @@ static uint8_t held_keys(void) {
 static uint8_t quit_keys(void) {
     assert(frame++<10);
     if(arcade.demo) {
+        if(scenario==3 || scenario==4) {
+            game.state=GAME_OVER; /* Reach the next title or scores. */
+            return 0;
+        }
         assert(scenario==5);
         if(!age++) return 0;
         assert(gp_pending);
@@ -477,17 +483,23 @@ static uint8_t quit_keys(void) {
 }
 
 static uint8_t cycle_keys(void) {
-    assert(frame++<600);
+    static const uint16_t seeds[]={42,1,65535};
+    assert(frame++<900);
     if(!arcade.demo) {
         assert(!gp_pending && !running_mask && !sd_writes);
-        if(stage==2) {
-            assert(title_frames==5 && score_frames==9 && arcade.index==2);
-            return 27;
+        assert(title_frames==stage+1 && arcade.index==stage%3);
+        if(score_frames==2*stage+1) {
+            uint32_t tank=widescreen?0x717b0adfU:0xf6112bd3U;
+            uint32_t super=widescreen?0xffaa9023U:0xa9abdb83U;
+            assert(score_hash(2931)==(stage&1?super:tank));
+            if(stage==3) return 27;
+        } else {
+            assert(score_frames==2*stage+2);
         }
         clock_ticks+=1198;
     } else {
         assert(arcade.start_fire==START_SPACE && !games_started && !previous_seed && !fixed_seed);
-        assert(terrain.seed==(stage?1:42));
+        assert(stage<3 && score_frames==2*stage+2 && terrain.seed==seeds[stage]);
         if(clock_ticks-arcade.start>=3600) stage++;
     }
     return 0;

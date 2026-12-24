@@ -42,9 +42,10 @@ for the graphics, polling and high-score file operations the game uses.
 Press **Space** or **joystick button 1** at the title, high scores or demo.
 Button 1 selects that joystick for play and initials. Space keeps the
 current port (initially port 1). Release the start button before firing.
-Left alone, the game shows the tank and super tank
-titles alternating with scores, ten seconds per page, then plays a demo for
-up to 30 seconds. Fire starts a fresh game even during the demo.
+Left alone, the game shows the title for ten seconds, then the high scores
+for ten seconds, then plays a demo for up to 30 seconds. Each completed
+cycle switches the title model between the tank and the super tank.
+Fire starts a fresh game even during the demo.
 
 | Keyboard | Joystick | Action |
 |---|---|---|

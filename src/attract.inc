@@ -40,15 +40,16 @@ static void title_frame(unsigned n,uint8_t angle,int super) {
  * A held button stays disarmed across page changes and renderer switches. */
 static unsigned attract(int title,int rank,int failed) {
     if(!title) arcade.start_fire=START_ALL; /* Ignore the initials confirmation. */
-    int page=title?0:-1;
+    /* A post-game result precedes the regular title and scores. */
+    enum { RESULT_PAGE, TITLE_PAGE, SCORES_PAGE };
     unsigned previous=0;
 #ifndef AGONZONE_RELEASE_BUILD
     replay_size=chunk_count=0;
 #endif
-    for(;;) {
-        title=page==0 || page==2;
+    for(int page=title?TITLE_PAGE:RESULT_PAGE;page<=SCORES_PAGE;page++) {
+        title=page==TITLE_PAGE;
         unsigned n=title?title_text():0;
-        if(title) title_frame(n,156,page==2);
+        if(title) title_frame(n,156,arcade.super_title);
         else show_scores(rank,failed);
         uint32_t start=title?ack.end:av_vdp_now();
         unsigned turn=0;
@@ -68,21 +69,21 @@ static unsigned attract(int title,int rank,int failed) {
                 select_mode(edge=='1' || mode==FULL_P?FULL:FULL_P);
                 if(sync_error) return 'Q';
                 n=title?title_text():0;
-                if(title) title_frame(n,156+2*turn,page==2);
+                if(title) title_frame(n,156+2*turn,arcade.super_title);
                 else show_scores(rank,failed);
                 continue;
             }
             uint32_t age=av_vdp_now()-start;
             if(age>=PAGE_TICKS) {
-                if(++page==4) return DEMO_START;
                 rank=-1;
                 failed=0;
                 break;
             }
             if(title && age>=(turn+1)*TURN_TICKS) {
                 turn=(unsigned)age/TURN_TICKS;
-                title_frame(n,156+2*turn,page==2);
+                title_frame(n,156+2*turn,arcade.super_title);
             }
         }
     }
+    return DEMO_START;
 }
