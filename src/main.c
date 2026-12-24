@@ -1074,12 +1074,12 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #endif
 }
 
-#ifndef AGONZONE_RELEASE_BUILD
-#include "dev/benchmark.inc"
-#endif
 #include "csv.inc"
 #ifndef AGONZONE_PROJECTION_TEST
 #include "cli.inc"
+#ifndef AGONZONE_RELEASE_BUILD
+#include "dev/benchmark.inc"
+#endif
 #endif
 
 int main(int argc,char **argv) {
@@ -1103,7 +1103,7 @@ int main(int argc,char **argv) {
 #ifndef AGONZONE_RELEASE_BUILD
                  "--benchmark[=quick|full]  suite CSV, Q/Esc abort\n"
                  "--benchmark=sound|motor  SOUND pair: OFF vs ON or motors only\n"
-                 "CSV: /azbench-" AGONZONE_RELEASE "-<profile>-<4x3|16x9>[-001..-999].csv\n"
+                  "CSV: /agonzone-bench-v2-000001.csv through 999999\n"
                  "Benchmarks require sound; override report, auto, diag and scores.\n"
                  "Aspect applies throughout; seed sets AUTO only [42].\n"
 #endif
@@ -1127,7 +1127,7 @@ int main(int argc,char **argv) {
         puts("Benchmark requires sound");
         return 1;
     }
-    /* Skip the environment for suites without locking an explicit CLI aspect. */
+    /* Skip the aspect variable for suites, but read descriptive metadata. */
     static const av_config_profile suite={AV_ASPECT_UNSET};
     av_benchmark_result result;
     if(parsed.suite) {
@@ -1137,14 +1137,15 @@ int main(int argc,char **argv) {
     }
 #endif
     av_config config;
-    if(av_config_resolve(&config,&args.config,profile,aspect_env,NULL)!=AV_CONFIG_OK)
+    if(av_config_resolve(&config,&args.config,profile,
+                         DEV_ONLY(profile?av_mos_env_read:) aspect_env,NULL)!=AV_CONFIG_OK)
         return 1;
     options=parsed.game;
     fixed_seed=args.seed;
     widescreen=config.aspect.value==AV_ASPECT_16_9;
 #ifndef AGONZONE_RELEASE_BUILD
     memset(&bench,0,sizeof bench);
-    if(options.benchmark) return benchmark_suite(&result);
+    if(options.benchmark) return benchmark_suite(&result,&config,&parsed,&args);
 #endif
     int status=run(FULL_P,ACK_ASYNC,START_TITLE);
     if(options.report && !session_export(status)) return 1;

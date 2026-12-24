@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Tobias Erichsen
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compare two schema-1 MOS reports; print Markdown to stdout."""
+"""Compare AGONZONE schema-1 and schema-2 MOS reports; print Markdown to stdout."""
 import argparse
 import csv
+import hashlib
 import re
 import sys
 
@@ -24,15 +25,99 @@ METRICS = ("starts frames steps ticks fps fps_min fps_max lt15 lt20 lt25 ge25 "
            "cells base_ticks axis_ticks diag_ticks life_ticks base_max axis_max "
            "diag_max life_max").split()
 REQUIRED = TEXT.union(METRICS, HASHES)
+# Exact AGONVEC check_bcsv.columns(False) header, including the final LF.
+V2_HEADER = "22aeb7580e24adb095fa082b8222ff851ec2d1b3046384250e2223c19dfa7dc7"
+PLATFORM = "platform emulator emulator_version host_os host_arch mos_version vdp_version hardware_id".split()
+
+
+def normalize_v2(row, where, index, first):
+    # check_bcsv.mapping(): preserve the actual profile separately from
+    # az_profile, the schema-1 label shared by sound and motor.
+    row.update({k[3:]: v for k, v in row.items() if k.startswith("az_") and k != "az_profile"})
+    row.update(version=row["game_version"], aspect=row["aspect_render"], gameplay_hash=row["end_hash"])
+    if row["row_index"] != str(index) or row["schema"] != "2" or row["game"] != "AGONZONE":
+        raise ValueError(f"{where}: invalid schema, game or row sequence")
+    if any(row[k] != v for k, v in first.items()):
+        raise ValueError(f"{where}: inconsistent run identity")
+    if row["build_profile"] != "development" or len(row["build_flags"]) > 768 or \
+            row["platform"] not in ("", "hardware", "emulator") or \
+            row["reference"] not in ("REFERENCE", "MODIFIED", "CUSTOM"):
+        raise ValueError(f"{where}: invalid build or run metadata")
+    if row["profile"] not in ("quick", "full", "motor", "sound") or \
+            row["az_profile"] != ("sound" if row["profile"] == "motor" else row["profile"]):
+        raise ValueError(f"{where}: inconsistent profile")
+    for prefix in ("run_", ""):
+        status = row[prefix+"status"]
+        if status not in ("OK", "ERR", "ABORTED") or (status == "OK") == bool(row[prefix+"reason"]):
+            raise ValueError(f"{where}: inconsistent {prefix}status/reason")
+    if row["run_status"] == "OK" and row["status"] != "OK":
+        raise ValueError(f"{where}: failed window in successful run")
+
+
+def suite_plan(profile):
+    """Expected chronological windows, including Full's extra radius pairs."""
+    def pair(scene, renderer, reverse=False, radius="", fade=""):
+        variants = ("OFF", "MOTOR" if profile == "motor" else "ON")
+        if scene.startswith("WLD_"):
+            variants = ("STATIC", "DYNAMIC")
+            radius, fade = radius or "1500", fade or "0"
+        elif scene in ("SUP", "MSL"):
+            variants = ("TANK", "SUPER" if scene == "SUP" else "MISSILE")
+        for i in range(2):
+            yield (scene, variants[i ^ reverse], renderer, "reverse" if reverse else "forward",
+                   str(i+1), radius, fade)
+
+    if profile in ("sound", "motor"):
+        yield from pair("SOUND", "FULL-P")
+        return
+    full = profile == "full"
+    scenes = "SUP MSL UFO SOUND WLD_A WLD_B WLD_C SKY RADAR".split()
+    for renderer in (["FULL-P", "FULL-R"] if full else ["FULL-P"]):
+        yield ("REF", "", renderer, "", "", "", "")
+        for scene in scenes if full else scenes[:7]:
+            yield from pair(scene, renderer)
+            if full:
+                yield from pair(scene, renderer, True)
+    if full:
+        for radius in ("1200", "1400", "1500", "1600", "1888"):
+            yield from pair("WLD_B", "FULL-P", False, radius, "1" if radius == "1500" else "0")
+    yield ("PLAY", "", "FULL-P", "", "", "1500", "0")
+
+
+def check_run(path, rows):
+    first = next(iter(rows.values()))
+    if first["schema"] == "2":
+        if first["row_count"] != str(len(rows)):
+            raise ValueError(f"{path}: incomplete or extra rows")
+        if first["run_status"] == "OK":
+            keys = "scene variant renderer order leg radius fade".split()
+            if [tuple(r[k] for k in keys) for r in rows.values()] != list(suite_plan(first["profile"])):
+                raise ValueError(f"{path}: unexpected suite plan")
+    elif first["profile"] == "sound":
+        # The second leg, not the filename or the OFF leg, identifies a motor pair.
+        variants = {r["variant"] for r in rows.values() if r["scene"] == "SOUND"}
+        kind = "motor" if variants == {"OFF", "MOTOR"} else "sound" if variants == {"OFF", "ON"} else "unknown"
+        for row in rows.values():
+            row["az_profile"] = row["profile"]
+            row["profile"] = kind
 
 
 def load(path):
     rows = {}
     with open(path, newline="", encoding="utf-8-sig") as src:
+        header = src.readline()
+        v2 = header.startswith("schema,row_index,")
+        if v2:
+            if hashlib.sha256(header.encode()).hexdigest() != V2_HEADER:
+                raise ValueError(f"{path}: unexpected AGONZONE schema-2 header")
+            for n, line in enumerate(src, 2):
+                if len(line) > 4095 or not re.fullmatch(r"[a-zA-Z0-9._:+/@=;,-]+\n", line):
+                    raise ValueError(f"{path}:{n}: invalid CSV line or missing final LF")
+        src.seek(0)
         reader = csv.DictReader(src, strict=True)
         fields = reader.fieldnames or []
         missing = REQUIRED.difference(fields)
-        if missing:
+        if not v2 and missing:
             raise ValueError(f"{path}: missing columns: {', '.join(sorted(missing))}")
         if len(set(fields)) != len(fields):
             raise ValueError(f"{path}: duplicate columns")
@@ -40,7 +125,13 @@ def load(path):
             where = f"{path}:{reader.line_num}"
             if None in row or None in row.values():
                 raise ValueError(f"{where}: truncated or extra fields")
-            if row["schema"] != "1":
+            if v2:
+                if not rows:
+                    fixed = fields[2:fields.index("status")] + ["aspect_config", "aspect_origin"]
+                    fixed += [k for k in fields if k.endswith("_req")]
+                    first = {k: row[k] for k in fixed}
+                normalize_v2(row, where, len(rows)+1, first)
+            elif row["schema"] != "1":
                 raise ValueError(f"{where}: unsupported schema {row['schema']!r}")
             # Before 0.1.64 only PCM effects existed. A present but empty
             # field in a new, audible window is not a legacy recording.
@@ -67,6 +158,7 @@ def load(path):
             rows[key] = row
     if not rows:
         raise ValueError(f"{path}: no measurements")
+    check_run(path, rows)
     return rows
 
 
@@ -108,12 +200,70 @@ def delta(a, b):
 
 
 def describe(row):
-    return " ".join(row[k] for k in ("game", "build", "profile", "aspect"))
+    identity = " ".join(row[k] for k in ("game", "build", "profile", "aspect"))
+    details = [f"{k}={row[k]}" for k in ["build_id", *PLATFORM] if row.get(k)]
+    return identity + " · " + (", ".join(details) or "provenance unknown")
 
 
-def compare(left, right, compare_sound=False):
-    print(f"**A:** {describe(next(iter(left.values())))} → "
-          f"**B:** {describe(next(iter(right.values())))} · Δ B−A (relative to A)")
+def work_issue(r):
+    s = r["scene"]
+    if s == "SESSION":
+        return
+    play, ref = s == "PLAY", s == "REF"
+    if not play and not ref and (r["steps"] != "1024" or r["frames"] != "256"):
+        return "incomplete pair"
+    if ref and (not r["geometry_hash"] or int(r["ticks"]) < 1200):
+        return "incomplete REF"
+    if not play and not ref and not r["state_hash"]:
+        return "missing fixture signature"
+    world = s.startswith("WLD_")
+    if world and not r["geometry_hash"]:
+        return "missing geometry signature"
+    if (world or s in ("SUP", "MSL")) and not r["motion_hash"]:
+        return "missing motion signature"
+    if r["schema"] == "2":
+        if not r["gp_errors"] or r["aspect"] not in ("4:3", "16:9"):
+            return "missing GP count or projection"
+        expected = dict(frame_basis="confirmed", tick_hz="120", fps_rule="nearest10",
+                        aspect_render=r["aspect_config"], ack="D", az_signature_set="az_suite_v1",
+                        highscore="OFF", diag="OFF", az_statistics="ON", az_report="OFF",
+                        auto="FULL" if play else "OFF",
+                        end_hash_kind="az_world_digest_v1" if play else "",
+                        az_input="AUTOPILOT" if play else "FIXTURE",
+                        window_rule="fixed_right" if play else "", window_ticks="120" if play else "",
+                        step_budget="3600" if play else "" if ref else "1024",
+                        az_warmup_ticks="360" if ref else "", az_target_ticks="1200" if ref else "")
+        if play:
+            expected.update(seed_mode="FIXED", seed=r["seed_req"] or "42")
+            bins = sum(int(r[k]) for k in ("lt15", "lt20", "lt25", "ge25"))
+            expected["window_count"] = str(bins)
+            if bins != int(r["ticks"]) // 120:
+                return "inconsistent PLAY windows"
+        elif not ref:
+            expected.update(az_warmup_frames="8", az_target_frames="256", az_steps_per_frame="4")
+            if world and r["variant"] == "DYNAMIC":
+                expected.update(seed_mode="FIXTURE", seed="42")
+        for field, value in expected.items():
+            if r[field] != value:
+                return f"incompatible {field}"
+
+
+def compare(left, right, compare_sound=False, same_platform=False):
+    a0, b0 = (next(iter(rows.values())) for rows in (left, right))
+    print(f"**A:** {describe(a0)} → **B:** {describe(b0)} · Δ B−A (relative to A)")
+    for side, row in (("A", a0), ("B", b0)):
+        if row.get("run_status", "OK") != "OK":
+            print(f"\n**Not comparable:** {side} run {row['run_status']} {row['run_reason']}")
+            return 1
+    conflicts = [k for k in PLATFORM if a0.get(k) and b0.get(k) and a0[k] != b0[k]]
+    if conflicts:
+        print("\n**Not comparable:** conflicting " + ", ".join(conflicts))
+        return 1
+    if not (a0.get("platform") and b0.get("platform")):
+        if not same_platform:
+            print("\n**Platform unknown:** verify independently and use --same-platform to compare.")
+            return 1
+        print("\nPlatform match confirmed externally.")
     print("\n| Window | FPS | ms/frame | Total B/f | Geo B/f | Audio B/f | Logical B/f | "
           "Saved pp | Sim ms/f | Geo ms/f | TX geo ms/f | Wait ms/f | Check |")
     print("|" + "---|" * 13)
@@ -137,9 +287,13 @@ def compare(left, right, compare_sound=False):
                 issues.append(f"{side}: {row['status']} {row['reason']}")
             elif int(row["gp_errors"] or 0):
                 issues.append(f"{side}: GP errors")
+            elif issue := work_issue(row):
+                issues.append(f"{side}: {issue}")
         if "MIXED" in key:
             issues.append("mixed configuration")
         if a and b:
+            if a["profile"] != b["profile"] or "unknown" in (a["profile"], b["profile"]):
+                issues.append("different or unidentified profiles")
             if a["sound_mode"] != b["sound_mode"]:
                 modes = f"{a['sound_mode']} → {b['sound_mode']}"
                 if compare_sound:
@@ -173,11 +327,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compare-sound", action="store_true",
                         help="allow and label PCM/SYNTH differences in matching windows")
+    parser.add_argument("--same-platform", action="store_true",
+                        help="confirm a platform match independently when declarations are missing")
     parser.add_argument("baseline")
     parser.add_argument("optimized")
     args = parser.parse_args()
     try:
-        return compare(load(args.baseline), load(args.optimized), args.compare_sound)
+        return compare(load(args.baseline), load(args.optimized), args.compare_sound, args.same_platform)
     except (OSError, ValueError, csv.Error) as exc:
         parser.error(str(exc))
 

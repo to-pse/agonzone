@@ -5,8 +5,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-typedef uint32_t uint24_t;
-typedef int32_t int24_t;
+#include "rt_fatfs.h"
 #define main az_main
 #define printf rt_printf
 #define snprintf rt_snprintf
@@ -73,9 +72,24 @@ static int fail_poll(void) {
     return fault && (variant==ACK_ASYNC?failed:requests==3 && !fail_at);
 }
 uint8_t *mos_sysvars(void) { return vars; }
+static unsigned metadata_reads,aspect_reads,declare_platform;
 av_env_status av_mos_env_read(void *ctx,const char *name,char *dst,size_t capacity) {
     (void)ctx;
-    assert(!strcmp(name,"AgonVec$Aspect") && capacity);
+    static const char *const keys[]={"Platform","Emulator","HostOS","HostArch",
+                                     "MOSVersion","VDPVersion","EmulatorVersion","HardwareID"};
+    static const char *const values[]={"emulator","fab","linux","aarch64",
+                                       "test-mos","test-vdp","test-fab","test-id"};
+    assert(capacity && !strncmp(name,"AgonVec$",8));
+    if(!strcmp(name,"AgonVec$Aspect")) aspect_reads++;
+    else {
+        assert(!frame && metadata_reads<8 && !strcmp(name+8,keys[metadata_reads]));
+        const char *value=values[metadata_reads++];
+        if(declare_platform) {
+            assert(strlen(value)<capacity);
+            strcpy(dst,value);
+            return AV_ENV_OK;
+        }
+    }
     dst[0]='\0';
     return AV_ENV_MISSING;
 }

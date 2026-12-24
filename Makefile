@@ -30,9 +30,13 @@ AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
 override AGONVEC_MODULES := cli config mos_env
 ifeq ($(BUILD),development)
-override AGONVEC_MODULES += benchmark
+override AGONVEC_MODULES += benchmark benchmark_csv
+META := $(OBJDIR)/meta
 endif
 include $(AGONVEC_DIR)/mk/agonvec.mk
+ifeq ($(BUILD),development)
+AGONVEC_CPPFLAGS += -I$(META)
+endif
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
 ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.4")
 $(error AGONVEC 0.1.4 required)
@@ -119,6 +123,15 @@ ifeq ($(BUILD),development)
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/benchmark.o: $(AV_HEADERS)/benchmark.h
 $(OBJDIR)/main.o: $(AV_HEADERS)/benchmark_run.h
 $(OBJDIR)/agonvec/benchmark.o: $(addprefix $(AV_HEADERS)/,cli.h config.h env.h decimal.h)
+CSV_USERS := $(OBJDIR)/main.o $(addprefix $(OBJDIR)/agonvec/,benchmark_csv.o report_meta.o report_platform.o)
+$(CSV_USERS): $(addprefix $(AV_HEADERS)/,report_platform.h config.h env.h)
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/benchmark_csv.o: $(AV_HEADERS)/benchmark_csv.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/benchmark_csv.o $(OBJDIR)/agonvec/report_meta.o: $(AV_HEADERS)/report_meta.h
+WIDE_OBJS := $(OBJDIR)/agonvec/csv_wide.o $(OBJDIR)/agonvec/csv_ratio.o
+$(WIDE_OBJS): $(AGONVEC_ROOT)/src/csv_wide.h
+$(WIDE_OBJS) $(OBJDIR)/main.o $(OBJDIR)/agonvec/benchmark_csv.o: $(AV_HEADERS)/csv_wide.h
+$(CSV_USERS) $(WIDE_OBJS) $(OBJDIR)/agonvec/csv.o: $(AV_HEADERS)/csv.h
+$(OBJDIR)/agonvec/csv.o: $(AGONVEC_ROOT)/src/csv_mos.h
 endif
 $(AGONVEC_OBJS): $(RT_HEADERS)
 $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.c
@@ -127,10 +140,10 @@ $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.asm
 	$(V)$(ASM) -march=ez80+full -I $(INCLUDEDIR) $< -o $@
 
 ifeq ($(BUILD),development)
-META := $(OBJDIR)/meta
 GAME_INPUTS := Makefile tools/benchmark_build.py $(GAME_SOURCES) $(GAME_HEADERS) $(GAME_INCLUDES)
 AV_INPUTS := mk/agonvec.mk tools/report_build.py $(patsubst $(AGONVEC_ROOT)/%,%,$(AGONVEC_SOURCES)) \
-  src/mos_lookup.h $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run version))
+  src/mos_lookup.h src/csv_mos.h src/csv_wide.h \
+  $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run version))
 RT_INPUTS := runtime.mk sources.mk linker.conf src/setflag.asm startup/crt0.src \
   startup/arg_processing.c startup/static_exit.c src/textformat.c src/lib/libc/console_input.h \
   $(RT_SOURCES) $(patsubst $(RT_ROOT)%,%,$(RT_HEADERS))

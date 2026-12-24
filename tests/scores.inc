@@ -4,7 +4,7 @@
 static struct { char bytes[256]; unsigned n; } sd[4];
 static unsigned opened,sd_writes,read_fail,short_write,rename_fail,empty_file,sd_opens;
 static unsigned menu_case,menu_sync,menu_step,title_frames;
-static char csv_data[65536],csv_path[CSV_PATH_SIZE];
+static char csv_data[2125+85*4095+1],csv_path[CSV_PATH_SIZE];
 static unsigned csv_len,collision,deny_create,stat_error;
 static unsigned disk_id(const char *path) {
     if(!strcmp(path,"/agonzone.hi")) return 1;
@@ -34,6 +34,7 @@ uint8_t ffs_stat(FILINFO *info,const char *path) {
         if(stat_error) return FR_DISK_ERR;
         if(collision) { collision--; return FR_OK; }
         if(strcmp(path,csv_path)) return FR_NO_FILE;
+        info->fattrib=0;
         info->fsize=csv_len;
         return FR_OK;
     }
@@ -41,6 +42,25 @@ uint8_t ffs_stat(FILINFO *info,const char *path) {
     return FR_NO_FILE;
 }
 uint8_t mos_fclose(uint8_t f) { assert(f && opened==f); opened=0; return 0; }
+static FIL *suite_file;
+uint8_t ffs_fopen(FIL *f,const char *path,uint8_t flags) {
+    assert(!suite_file && !strncmp(path,"/agonzone-bench-v2-",19));
+    if(!mos_fopen(path,flags)) return FR_DISK_ERR;
+    suite_file=f;
+    return FR_OK;
+}
+uint8_t ffs_fclose(FIL *f) {
+    assert(f==suite_file);
+    suite_file=NULL;
+    return mos_fclose(4);
+}
+uint8_t rt_ffs_write(FIL *f,const char *p,size_t n,size_t *actual) {
+    assert(f==suite_file && !recording && !gp_pending && !live && !sound_setup.channels);
+    assert(n<=AV_CSV_LINE_MAX && p[n-1]=='\n' && !p[n]);
+    assert(csv_len?p==(char *)cmd:p==suite_header && n==2125);
+    *actual=mos_fwrite(4,(char *)p,n);
+    return FR_OK;
+}
 uint8_t mos_feof(uint8_t f) { return read_fail!=f; }
 uint24_t mos_fread(uint8_t f,char *p,uint24_t n) {
     assert(opened==f);

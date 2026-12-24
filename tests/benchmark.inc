@@ -19,36 +19,30 @@ static uint8_t flight_keys(void) {
     return 0;
 }
 
-static void check_csv_path(const char *profile,const char *suffix) {
+static void check_csv_path(const char *suffix) {
     char expected[80];
-    if(profile) snprintf(expected,sizeof expected,"/azbench-" AGONZONE_RELEASE "-%s-%s%s.csv",
-                         profile,widescreen?"16x9":"4x3",suffix);
-    else snprintf(expected,sizeof expected,"/azsession-" AGONZONE_RELEASE "%s.csv",suffix);
+    snprintf(expected,sizeof expected,"/azsession-" AGONZONE_RELEASE "%s.csv",suffix);
     assert(!strcmp(csv_path,expected));
 }
 
 static void check_csv_names(void) {
-    static const char *profiles[]={NULL,"quick","full","sound","motor"};
     static const unsigned taken[]={0,1,2,10,999};
     static const char *suffixes[]={"","-001","-002","-010","-999"};
     char path[CSV_PATH_SIZE];
-    for(unsigned i=0;i<sizeof profiles/sizeof *profiles;i++) {
-        options.benchmark=i;
-        for(unsigned j=0;j<sizeof taken/sizeof *taken;j++) {
-            csv_path[0]=0;
-            collision=taken[j];
-            uint8_t f=csv_open(path,i!=0);
-            assert(f && !strcmp(path,csv_path));
-            check_csv_path(profiles[i],suffixes[j]);
-            mos_fclose(f);
-        }
+    for(unsigned j=0;j<sizeof taken/sizeof *taken;j++) {
         csv_path[0]=0;
-        collision=1000;
-        assert(!csv_open(path,i!=0) && !collision && !opened);
-        stat_error=1;
-        assert(!csv_open(path,i!=0) && !opened);
-        stat_error=0;
+        collision=taken[j];
+        uint8_t f=csv_open(path);
+        assert(f && !strcmp(path,csv_path));
+        check_csv_path(suffixes[j]);
+        mos_fclose(f);
     }
+    csv_path[0]=0;
+    collision=1000;
+    assert(!csv_open(path) && !collision && !opened);
+    stat_error=1;
+    assert(!csv_open(path) && !opened);
+    stat_error=0;
 }
 
 static void check_bench(const char *test) {
@@ -88,20 +82,24 @@ static void check_bench(const char *test) {
             assert(!session.ticks.lo && !session.longest && !session.sum[TX_TOTAL].lo);
             for(unsigned k=0;k<4;k++) assert(!session.bins[k]);
         } else check_uart();
-        if(report) check_csv_path(NULL,"");
+        if(report) check_csv_path("");
         else assert(!csv_len);
-        if(report) assert(strstr(csv_data,",SYNTH\n"));
+        if(report) assert(!metadata_reads && !strncmp(csv_data,csv_header,strlen(csv_header)) &&
+                          strstr(csv_data,",session,SESSION,") && strstr(csv_data,",SYNTH\n"));
     } else if(!strcmp(test,"sound") || !strcmp(test,"motor")) {
         int motors=test[0]=='m';
         char *args[]={"az",motors?"--benchmark=motor":"--benchmark=sound",
                       widescreen?"--aspect=16:9":"--aspect=4:3"};
         arcade_key=suite_keys;
-        assert(!az_main(3,args) && result_count==2 && !gp_pending && !session.count.lo);
+        declare_platform=motors;
+        assert(!az_main(widescreen?3:2,args) && result_count==2 && !gp_pending && !session.count.lo);
         assert(results[0].scene==AUDIO && !results[0].time.audio && results[1].time.audio==(motors?0:480));
         assert(results[0].setup.audio_bytes==(motors?56:692));
         assert(notes[0]==1 && notes[1]==1 && notes[2]==(motors?0:16) && notes[3]==(motors?0:12));
         assert(!motors || (!notes[6] && strstr(csv_data,",SOUND,MOTOR,")));
-        check_csv_path(motors?"motor":"sound","");
+        assert(!strcmp(csv_path,"/agonzone-bench-v2-000001.csv"));
+        assert(strstr(csv_data,motors?",motor,REFERENCE,OK,":",sound,REFERENCE,OK,"));
+        if(motors) assert(strstr(csv_data,",emulator,fab,test-fab,linux,aarch64,test-mos,test-vdp,test-id,"));
         check_audio_clean();
     } else {
         arcade_key=suite_keys;
@@ -121,16 +119,17 @@ static void check_bench(const char *test) {
         int status=az_main(8+restart,args);
         assert(!gp_pending && !opened && !sd_opens && !sd_writes && !live && !bg_live && !radar_live && !tank_live);
         if(deny_create) assert(status && !csv_len);
-        else if(short_write) assert(status && csv_len>sizeof csv_header);
+        else if(short_write) assert(status && csv_len>sizeof suite_header && csv_data[csv_len-1]!='\n');
         else if(abort_pair) assert(status && strstr(csv_data,",ABORTED,USER") && result_count==3);
         else if(busy) assert(status && length[BG_INDEX+5]==9 && strstr(csv_data,",ERR,RENDERER"));
         else if(fault || audio_fail) assert(status && strstr(csv_data,",ERR,"));
         else {
             assert(!status && result_count==(full?84:15));
-            assert(strstr(csv_data,",saucer_resident,sound_mode\n"));
-            assert(strstr(csv_data,",SYNTH\n"));
+            assert(!strncmp(csv_data,suite_header,strlen(suite_header)));
+            assert(strstr(csv_data,",SYNTH,"));
             assert(results[1].setup.audio_bytes==692);
-            check_csv_path(full?"full":"quick",!strcmp(test,"collision")?"-001":"");
+            assert(!strcmp(csv_path,!strcmp(test,"collision")?"/agonzone-bench-v2-000002.csv":
+                                                             "/agonzone-bench-v2-000001.csv"));
             assert(session.steps==3600 && session.config.seed==(restart?1:42));
             assert(session.starts==(restart?2:1));
             if(restart) assert(world_digest()==4187382426U && bench.input==484537432);
@@ -157,5 +156,6 @@ static void check_bench(const char *test) {
             }
         }
     }
+    if(arcade_key==suite_keys) assert(metadata_reads==8 && !aspect_reads && !suite_file);
     fputs(csv_data,stdout);
 }

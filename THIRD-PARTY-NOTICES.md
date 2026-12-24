@@ -38,7 +38,10 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 Both builds compile `src/cli.c`, `src/decimal.c`, `src/config.c`,
 `src/mos_env.c` and `src/mos_lookup.asm` from
 [AGONVEC](BUILD.md#build-from-the-source-snapshot) with its public headers.
-Development also uses `src/benchmark.c` and `include/agonvec/benchmark_run.h`.
+Development also uses `src/benchmark.c`, `include/agonvec/benchmark_run.h`,
+`src/benchmark_csv.c`, `src/csv.c`, `src/csv_wide.c`, `src/csv_ratio.c`,
+`src/report_meta.c`, `src/report_platform.c` and the AGONZONE field order
+from `tests/adl/az.c`.
 Copyright (C) 2026 agonvec contributors; CLI and decimal sources
 Copyright (C) 2026 Tobias Erichsen.
 [GNU GPL version 3 or later](LICENSE).

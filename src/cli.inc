@@ -4,7 +4,7 @@
 #include <agonvec/config.h>
 #include <agonvec/mos_env.h>
 
-/* The resolver also requests platform metadata. Only read the display setting. */
+/* Interactive runs only read the display setting. */
 static av_env_status aspect_env(void *ctx,const char *name,char *dst,size_t capacity) {
     if(strcmp(name,"AgonVec$Aspect")) return AV_ENV_UNSUPPORTED;
     return av_mos_env_read(ctx,name,dst,capacity);
@@ -12,7 +12,7 @@ static av_env_status aspect_env(void *ctx,const char *name,char *dst,size_t capa
 
 typedef struct {
     GameOptions game;
-    DEV_ONLY(const av_benchmark_profile *suite;)
+    DEV_ONLY(const av_benchmark_profile *suite; GameOptions specified;)
 } ParsedOptions;
 
 /* All handlers update the caller's scratch copy, never the running game. */
@@ -21,6 +21,7 @@ typedef struct {
         (void)args; (void)value; \
         ParsedOptions *o=ctx; \
         o->game.field=enabled; \
+        DEV_ONLY(o->specified.field=1;) \
         return AV_CLI_OK; \
     } \
     static const av_cli_option handler##_option={name,NULL,"",handler}
@@ -40,6 +41,7 @@ static av_cli_status cli_report(av_cli_args *args,void *ctx,const char *value) {
     (void)args; (void)value;
     ParsedOptions *o=ctx;
     o->game.report=o->game.statistics=1;
+    DEV_ONLY(o->specified.report=1;)
     return AV_CLI_OK;
 }
 
@@ -49,6 +51,7 @@ static av_cli_status cli_auto(av_cli_args *args,void *ctx,const char *value) {
     if(!strcmp(value,"off")) o->game.automatic=0;
     else if(!strcmp(value,"full")) o->game.automatic=1;
     else return AV_CLI_INVALID;
+    DEV_ONLY(o->specified.automatic=1;)
     return AV_CLI_OK;
 }
 

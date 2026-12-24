@@ -58,9 +58,9 @@ Place **AGONVEC 0.1.4** (reference commit
 selects `cli`, `config` and `mos_env` through `mk/agonvec.mk`, which also
 selects `decimal`. Each variant builds its own C and assembly objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
-Only Development selects `benchmark`, which enables optional CLI values for
-`--benchmark`. It links `benchmark.c` and uses the inline PLAY step controller
-from `benchmark_run.h`.
+Only Development selects `benchmark` and `benchmark_csv`. The former enables
+optional values for `--benchmark` and supplies the PLAY step controller.
+The latter brings in `csv`, `csv_wide`, `report_meta` and `report_platform`.
 
 Run `make` from the AGONZONE root for the default Release build. For clean builds:
 
@@ -95,7 +95,8 @@ files from `obj-development/meta/` with the corresponding Development BIN:
 
 - `manifest.json` records the pre-link build ID, per-file SHA-256 hashes,
   component versions, compiler, flags and link order. `report_build.h`
-  carries the ID and compact settings. Identical contents preserve timestamps.
+  supplies the ID and compact settings to the benchmark writer. Identical
+  contents preserve timestamps.
 - `game.origin.json`, `agonvec.origin.json`, `runtime.origin.json` and
   `ez80math.origin.json` record Git provenance when available. Use Git
   checkouts for commit IDs and dirty status. Dirty status covers selected
@@ -173,19 +174,23 @@ python3 gameplay/g11_motor.py --check
 For the integrated fixture, keep the same shell and use the add-on headers
 *after* the host system headers. The fixture includes `main.c` itself,
 uses the Development CLI and config resolver, and simulates a missing MOS
-aspect variable, input, timing, storage and VDP responses.
+aspect variable, input, timing, storage and VDP responses. The host fixture
+leaves target build identity blank; `bench-motor` supplies test metadata.
 
 ```sh
 rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 av=${AGONVEC_DIR:-../agonvec}
-gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude \
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
+    -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
-    "$av/src/config.c" "$av/src/benchmark.c" -lm -o "$work/frame"
+    "$av/src/config.c" "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
+    "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \
+    "$av/src/report_meta.c" "$av/src/report_platform.c" -lm -o "$work/frame"
 "$work/frame" arcade-input --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
@@ -216,7 +221,7 @@ runbin agonzone.bin --benchmark=motor
 | `quick` (also bare `--benchmark`) | 16 rows: reference, paired tank/super, missile, saucer, audio and three world tests, then 3,600 PLAY steps. |
 | `full` | 85 rows: both renderers, both pair orders, extra panorama, radar and world cases, then 3,600 PLAY steps. |
 | `sound` | Two rows: audio off versus full synthesized audio. No PLAY. |
-| `motor` | Two rows: audio off versus motors only. No PLAY. Schema 1 retains `profile=sound` and `variant=MOTOR` for the motor leg. |
+| `motor` | Two rows: audio off versus motors only. No PLAY. `profile=motor`, legacy `az_profile=sound`, active leg `az_variant=MOTOR`. |
 
 The [profile table](src/cli.inc) fixes the step budgets. Both 4:3 and 16:9
 are reference settings. The default PLAY seed is 42; specifying 42 preserves
@@ -231,20 +236,31 @@ with a suite CSV. Suites ignore `AgonVec$Aspect` and use 4:3 unless
 the printed CSV path, expected row count, row statuses and GP errors. Reject
 aborted, incomplete or failed runs.
 
-Copy `/azbench-0.2.0-quick-16x9.csv` or the corresponding file for your
-profile and aspect (`4x3` or `16x9`) from the SD root. Existing names get
-suffixes `-001` through `-999`. Record hardware/emulator, MOS, VDP, SDK
-and build flags alongside each file. For a like-for-like comparison use
-the same profile, aspect, seed and platform. Rename the two copies on the
-host, then run:
+Suites read optional MOS declarations once before measurement:
+`AgonVec$Platform` (`hardware` or `emulator`), `AgonVec$Emulator` (`fab`),
+`AgonVec$HostOS` (`linux` or `windows`), `AgonVec$HostArch` (`aarch64` or
+`x86_64`), `AgonVec$MOSVersion`, `AgonVec$VDPVersion`,
+`AgonVec$EmulatorVersion` and `AgonVec$HardwareID`. The last four accept
+ASCII tokens of up to 32 bytes. Unknown values stay empty. These declarations
+do not change the workload, aspect or reference classification.
+
+After measurement the game creates one new schema-2 file in the SD root:
+`/agonzone-bench-v2-000001.csv` through `/agonzone-bench-v2-999999.csv`.
+Copy the printed file and keep its [build identity](#development-build-identity).
+Check for `CSV ERR` even after `Benchmark OK`. A failed save can leave a
+partial file. A successfully saved abort still has `run_status=ABORTED`.
+For a like-for-like comparison use the same profile, aspect, seed and
+platform. Rename the two copies on the host, then run:
 
 ```sh
 python3 gameplay/tools/compare_bench.py baseline.csv candidate.csv > comparison.md
 ```
 
-The tool reads schema-1 CSVs and prints Markdown deltas (candidate minus
-baseline). It matches configurations and checks status, GP errors, workload
-and hashes where available. Exit status 0 means comparable, 1 flags warnings
+The tool reads schema 1 and 2 and prints Markdown deltas (candidate minus
+baseline). When platform declarations are missing, including in schema 1,
+verify the match independently and add `--same-platform`. This does not
+override conflicting declarations. The tool checks status, GP errors,
+measurement rules, workload and hashes. Exit status 0 means comparable, 1 flags warnings
 or unmatched windows, 2 signals an input or usage error. Inspect the warnings
 before interpreting FPS or bytes per frame. Use `--compare-sound` only to
 compare and label differing PCM/SYNTH modes in otherwise matching reports.

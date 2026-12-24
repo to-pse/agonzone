@@ -28,10 +28,12 @@ checks.
 
 Use the [Quick 16:9 platform baseline](PERFORMANCE.md#platform-baseline).
 From the project root, compare the original hardware export with a new
-hardware capture as follows. For emulation use `-emu.csv` instead.
+hardware capture as follows. For emulation use `-emu.csv` instead. Confirm
+the platform independently before using `--same-platform`: schema 1 has
+no platform fields.
 
 ```sh
-python3 gameplay/tools/compare_bench.py \
+python3 gameplay/tools/compare_bench.py --same-platform \
   gameplay/tools/azbench-0.2.0-quick-16x9-hw.csv candidate.csv
 ```
 
@@ -56,10 +58,26 @@ separate diagnostic display.
 
 For **Quick and Full**, either aspect, the [PLAY fixture](../tests/benchmark.inc)
 uses seed 42, Auto FULL, synthesis on, diagnostics off and FULL-P-D.
-Expect one start, 3,600 steps, `gameplay_hash=1385505737` and
-`input_hash=2754501346`. Quick has 16 rows, Full 85, Sound and Motor
+Expect one start, 3,600 steps, `end_hash=1385505737` and
+`az_input_hash=2754501346` (`gameplay_hash` and `input_hash` in schema 1).
+Quick has 16 rows, Full 85, Sound and Motor
 two each. The latter two do not run PLAY. Do not expect a fixed frame
 count for a fixed number of steps.
+
+The [schema-2 adapter](../src/dev/benchmark_csv.inc) adds 82 `az_` fields
+to the 89 AGONVEC fields. Check `row_index` from 1 through `row_count`,
+`run_status`, each window's `status` and `az_gp_errors`. `confirmed`
+counts successful GP echoes, including the final drain. FPS uses 120 ticks/s,
+rounded to the nearest tenth. PLAY extrema and bins use complete right-closed
+120-tick windows (`fixed_right`); the remainder contributes to the average.
+Frame bytes exclude setup uploads. Paired setup appears only on the first leg.
+
+`az_world_digest_v1` identifies the PLAY end state. The ordered values in
+[`world_digest`](../src/dev/benchmark.inc) are converted individually to
+unsigned 32-bit words. Starting at zero, XOR each word into the accumulator
+and multiply by 16777619 modulo 2³². `az_suite_v1` identifies the separate
+scene signatures: REF stream or world geometry, fixture state, motion and
+PLAY decisions. Compare each only within its scene and configuration.
 
 For a mismatch, check the build, aspect, seed and start count first.
 Compare input decisions before attributing a changed final state to

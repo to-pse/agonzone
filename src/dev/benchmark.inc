@@ -123,7 +123,10 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
         Window *w=results+result_count++;
         memset(w,0,sizeof *w);
         w->scene=scene; w->renderer=renderer; w->leg=k; w->reverse=reverse;
-        w->range=range; w->fade=fade; w->error=suite_error;
+        w->range=range; w->fade=fade;
+        /* An interruption in leg two does not invalidate a finished leg.
+         * A failed check of the completed pair still applies to both. */
+        w->error=k+1<legs && pair_leg<2?NULL:suite_error;
         if(!k) save_setup(&w->setup);
         if(scene==BENCH_REF) {
             w->time=windows[variant][mode];
@@ -156,9 +159,14 @@ static int measure_scene(unsigned scene,unsigned renderer,unsigned reverse,unsig
     return !suite_error;
 }
 
-static int export_csv(int suite,const char *error);
+#include "benchmark_csv.inc"
 
-static int benchmark_suite(const av_benchmark_result *result) {
+static int benchmark_suite(const av_benchmark_result *result,const av_config *config,
+                           const ParsedOptions *parsed,const av_cli_args *args) {
+    av_report_env env;
+    av_report_env_read(&env,av_mos_env_read,NULL);
+    const av_report_meta meta={&report_build,config,&env,NULL};
+    SuiteCsv csv_run={.request=parsed};
     int full=options.benchmark==FULL_SUITE;
     options.statistics=options.automatic=options.no_scores=1;
     options.diag=0;
@@ -181,10 +189,12 @@ static int benchmark_suite(const av_benchmark_result *result) {
     measure_scene(BENCH_PLAY,FULL_P,0,2,0);
 done:
     if(bench.scene==BENCH_PLAY) {
+        csv_run.saturated=!count_windows(&csv_run);
+        if(csv_run.saturated) suite_error="SATURATED";
         printf("PLAY steps=%lu starts=%lu hash=%lu input=%lu\n",(unsigned long)session.steps,(unsigned long)session.starts,
                (unsigned long)world_digest(),(unsigned long)bench.input);
         session_report();
     }
     printf("Benchmark %s %s\n",bench.aborted?"ABORTED":suite_error?"ERR":"OK",suite_error?suite_error:"");
-    return !export_csv(1,suite_error) || suite_error!=NULL;
+    return !save_benchmark(&meta,result,&csv_run,args) || suite_error!=NULL;
 }
