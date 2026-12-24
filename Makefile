@@ -26,6 +26,18 @@ endif
 
 AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
+AGONVEC_DIR ?= ../agonvec
+override CONFIG := $(BUILD)
+override AGONVEC_MODULES := cli
+include $(AGONVEC_DIR)/mk/agonvec.mk
+AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
+ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.4")
+$(error AGONVEC 0.1.4 required)
+endif
+ifeq ($(BUILD),development)
+AGONVEC_CPPFLAGS += -DAGONVEC_CLI_OPTIONAL_VALUES=1
+endif
+
 include $(shell agondev-config --makefile)
 include $(AGONRUNTIME_ADDON_DIR)/runtime.mk
 ifneq ($(AGONRUNTIME_ADDON_VERSION),0.1.5)
@@ -40,8 +52,8 @@ OBJS := $(filter $(OBJS),$(GAME_ORDER)) $(sort $(filter-out $(GAME_ORDER),$(OBJS
 # The SDK has no header dependencies. Also invalidate objects when changing
 # options within one variant (e.g. returning from a projection test).
 .PHONY: check-config
-$(OBJDIR)/flags: check-config
-	@mkdir -p $(OBJDIR)
+$(OBJDIR)/flags $(OBJDIR)/agonvec/flags: check-config
+	@mkdir -p $(dir $@)
 	@echo '$(CFLAGS)' | cmp -s - $@ || echo '$(CFLAGS)' > $@
 GAME_HEADERS := $(filter-out include/ez80math.h,$(wildcard include/*.h))
 $(OBJS): $(OBJDIR)/flags Makefile $(GAME_HEADERS) $(wildcard src/*.inc src/dev/*.inc)
@@ -87,3 +99,15 @@ endif
 ifeq ($(PROJECTION_TEST),1)
 CFLAGS += -DAGONZONE_PROJECTION_TEST
 endif
+
+# The SDK has already expanded the link prerequisites for the game objects.
+AGONVEC_OBJS := $(patsubst $(AGONVEC_ROOT)/src/%.c,$(OBJDIR)/agonvec/%.o,$(AGONVEC_SOURCES))
+OBJS += $(AGONVEC_OBJS)
+$(LINKBINARY): $(AGONVEC_OBJS)
+AV_USERS := $(OBJDIR)/main.o $(AGONVEC_OBJS)
+$(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
+$(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_HEADERS)/version.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(addprefix $(AV_HEADERS)/,cli.h config.h env.h)
+$(AGONVEC_OBJS): $(AV_HEADERS)/decimal.h $(RT_HEADERS)
+$(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.c
+	$(V)$(CC) $(CFLAGS) $< -c -o $@

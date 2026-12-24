@@ -47,7 +47,7 @@ python3 tools/model.py "$work/0.2.0" wide native
 ```
 
 `build` creates a fresh `target/` copy and builds Development there using
-the [game's AGONRUNTIME-ADDON and ez80math source trees](../BUILD.md#build-from-the-source-snapshot).
+the [game's AGONRUNTIME-ADDON, ez80math and AGONVEC source trees](../BUILD.md#build-from-the-source-snapshot).
 It links the work directory's `bin-development/` and `obj-development/`
 to that copy. The build log, disassembly and any action error logs stay
 in the version directory. Use the same source revision for all actions.

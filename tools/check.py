@@ -53,7 +53,9 @@ if action == "build":
     # Resolve dependencies relative to the game, not the temporary target tree.
     runtime = P(os.environ.get("AGONRUNTIME_ADDON_DIR", "../agonruntime-addon")).resolve()
     math = P(os.environ.get("EZ80MATH_DIR", "../ez80math")).resolve()
-    make = ["make", "BUILD=development", f"AGONRUNTIME_ADDON_DIR={runtime}", f"EZ80MATH_DIR={math}"]
+    vec = P(os.environ.get("AGONVEC_DIR", "../agonvec")).resolve()
+    make = ["make", "BUILD=development", f"AGONRUNTIME_ADDON_DIR={runtime}",
+            f"EZ80MATH_DIR={math}", f"AGONVEC_DIR={vec}"]
     run(make + ["clean"], cwd=p)
     log = run(
         make + ["V=", "OPT=-O2", "PROFILE=0", "PROJECTION_TEST=0"], cwd=p

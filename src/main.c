@@ -24,10 +24,11 @@ static Projectile shot;
 static World terrain;
 static uint16_t fixed_seed,previous_seed;
 static uint32_t games_started;
-static struct {
+typedef struct {
     uint8_t automatic,diag,mute,demo_sound,no_scores,report,statistics;
     DEV_ONLY(uint8_t benchmark;)
-} options;
+} GameOptions;
+static GameOptions options;
 #ifndef AGONZONE_RELEASE_BUILD
 enum { QUICK_SUITE=1, FULL_SUITE, SOUND_PAIR, MOTOR_PAIR };
 enum { BENCH_REF=1, SUP, MSL, UFO, AUDIO, WLD_A, WLD_B, WLD_C, SKY, RADAR, BENCH_PLAY };
@@ -1064,41 +1065,22 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #include "dev/benchmark.inc"
 #endif
 #include "csv.inc"
+#ifndef AGONZONE_PROJECTION_TEST
+#include "cli.inc"
+#endif
 
 int main(int argc,char **argv) {
 #ifdef AGONZONE_PROJECTION_TEST
     (void)argc; (void)argv;
     return agonzone_projection_test();
 #else
-    fixed_seed=widescreen=0;
-    DEV_ONLY(memset(&bench,0,sizeof bench);)
-    memset(&options,0,sizeof options);
-    for(int i=1;i<argc;i++) {
-        const char *a=argv[i];
-        if(!strcmp(a,"--aspect=4:3")) widescreen=0;
-        else if(!strcmp(a,"--aspect=16:9")) widescreen=1;
-        else if(!strcmp(a,"--auto=off")) options.automatic=0;
-        else if(!strcmp(a,"--auto=full")) options.automatic=1;
-        else if(!strcmp(a,"--diag")) options.diag=1;
-        else if(!strcmp(a,"--no-diag")) options.diag=0;
-        else if(!strcmp(a,"--sound")) options.mute=0;
-        else if(!strcmp(a,"--no-sound")) options.mute=1;
-        else if(!strcmp(a,"--demo-sound")) options.demo_sound=1;
-        else if(!strcmp(a,"--no-demo-sound")) options.demo_sound=0;
-        else if(!strcmp(a,"--highscore")) options.no_scores=0;
-        else if(!strcmp(a,"--no-highscore")) options.no_scores=1;
-#ifndef AGONZONE_RELEASE_BUILD
-        else if(!strcmp(a,"--benchmark") || !strcmp(a,"--benchmark=quick")) options.benchmark=QUICK_SUITE;
-        else if(!strcmp(a,"--benchmark=full")) options.benchmark=FULL_SUITE;
-        else if(!strcmp(a,"--benchmark=sound")) options.benchmark=SOUND_PAIR;
-        else if(!strcmp(a,"--benchmark=motor")) options.benchmark=MOTOR_PAIR;
-#endif
-        else if(!strcmp(a,"--statistics")) options.statistics=1;
-        else if(!strcmp(a,"--report")) options.report=options.statistics=1;
-        else if(!strcmp(a,"--version")) {
+    GameOptions parsed={0};
+    av_cli_args args;
+    switch(av_cli_parse(&args,argc,argv,cli_options,&parsed)) {
+        case AV_CLI_VERSION:
             puts("AGONZONE " AGONZONE_RELEASE " " BUILD_NAME);
             return 0;
-        } else if(!strcmp(a,"--help")) {
+        case AV_CLI_HELP:
             puts("AGONZONE " AGONZONE_RELEASE " " BUILD_NAME "\n--help / --version\n--aspect=4:3|16:9 [4:3]\n"
                  "--seed=N  1..65535\n--auto=off|full [off]\n--[no-]diag [off]\n"
                  "--[no-]sound [on]\n--[no-]demo-sound [off, requires sound]\n"
@@ -1120,18 +1102,17 @@ int main(int argc,char **argv) {
 #endif
                  );
             return 0;
-        } else {
-            if(!strncmp(a,"--seed=",7)) {
-                const char *p=a+7;
-                unsigned n=0;
-                while(*p>='0' && *p<='9' && n<=65535) n=n*10+(*p++-'0');
-                if(!*p && n && n<=65535) { fixed_seed=n; continue; }
-            }
-            printf("Invalid option: %s\nUse --help\n",a);
+        case AV_CLI_OK:
+            options=parsed;
+            fixed_seed=args.seed;
+            widescreen=args.config.aspect==AV_ASPECT_16_9;
+            break;
+        default:
+            printf("Invalid option: %s\nUse --help\n",argv[args.error_index]);
             return 1;
-        }
     }
 #ifndef AGONZONE_RELEASE_BUILD
+    memset(&bench,0,sizeof bench);
     if(options.benchmark && options.mute) {
         puts("Benchmark requires sound");
         return 1;
