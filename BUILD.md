@@ -12,10 +12,11 @@ See the [reference setups](README.md#get-started) for example configurations.
 ## Tools
 
 Use a Linux shell, GNU Make, standard Unix tools (`find`, `cmp`, `cp`, `mkdir`,
-`rm`) and **[agondev v0.23](https://github.com/AgonPlatform/agondev/releases/tag/v0.23)**.
+`rm`, `touch`) and **[agondev v0.23](https://github.com/AgonPlatform/agondev/releases/tag/v0.23)**.
 The SDK supplies the eZ80 compiler, assembler, linker, archiver, application
-make rules and `agondev-setname`. For host checks
-use GCC with C99, libm and UBSan, and Python 3 (standard library only).
+make rules and `agondev-setname`. Use Python 3 (standard library only)
+for ez80math, Development build metadata and host checks. For host checks
+also use GCC with C99, libm and UBSan.
 On Debian, install `build-essential diffutils findutils python3 libubsan1`.
 
 Download the Linux SDK tarball for your host architecture. For example, on
@@ -85,6 +86,28 @@ is a build configuration, **not permission to distribute the binary**.
 Only Development accepts `PROFILE=1` (CPU profiling) or `PROJECTION_TEST=1`
 (run the projection integration test instead of the game, bypassing normal
 options). Use zero for both for normal runs and comparisons.
+
+### Development build identity
+
+`make BUILD=development` runs [the build adapter](tools/benchmark_build.py)
+and AGONVEC's `tools/report_build.py` on each build. Keep the following
+files from `obj-development/meta/` with the corresponding Development BIN:
+
+- `manifest.json` records the pre-link build ID, per-file SHA-256 hashes,
+  component versions, compiler, flags and link order. `report_build.h`
+  carries the ID and compact settings. Identical contents preserve timestamps.
+- `game.origin.json`, `agonvec.origin.json`, `runtime.origin.json` and
+  `ez80math.origin.json` record Git provenance when available. Use Git
+  checkouts for commit IDs and dirty status. Dirty status covers selected
+  build inputs only. In plain source copies these Git fields are unknown.
+- `agonzone.bin.json` binds that ID to the size and SHA-256 of the final
+  named `bin-development/agonzone.bin`. Use this SHA-256 to check the file.
+
+With ez80math enabled the adapter hashes the linked archive and compares
+it byte for byte with an isolated rebuild using the library's `lib` rule.
+`ez80math.verified` caches the matching input fingerprint until the inputs
+or archive change, or Development is cleaned. If the comparison fails,
+[rebuild ez80math](#rebuilding-ez80math-0110) with the selected SDK.
 
 ## Relinking the runtime
 

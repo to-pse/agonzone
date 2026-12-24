@@ -50,6 +50,8 @@ if action == "build":
     shutil.copytree("src", p / "src")
     shutil.copytree("include", p / "include", ignore=shutil.ignore_patterns("ez80math.h"))
     shutil.copy("Makefile", p)
+    (p / "tools").mkdir()
+    shutil.copy(root / "benchmark_build.py", p / "tools")
     # Resolve dependencies relative to the game, not the temporary target tree.
     runtime = P(os.environ.get("AGONRUNTIME_ADDON_DIR", "../agonruntime-addon")).resolve()
     math = P(os.environ.get("EZ80MATH_DIR", "../ez80math")).resolve()

@@ -56,7 +56,9 @@ $(OBJDIR)/flags $(OBJDIR)/agonvec/flags: check-config
 	@mkdir -p $(dir $@)
 	@echo '$(CFLAGS)' | cmp -s - $@ || echo '$(CFLAGS)' > $@
 GAME_HEADERS := $(filter-out include/ez80math.h,$(wildcard include/*.h))
-$(OBJS): $(OBJDIR)/flags Makefile $(GAME_HEADERS) $(wildcard src/*.inc src/dev/*.inc)
+GAME_INCLUDES := $(wildcard src/*.inc src/dev/*.inc)
+$(OBJS): $(OBJDIR)/flags Makefile $(GAME_HEADERS) $(GAME_INCLUDES)
+GAME_SOURCES := $(patsubst $(OBJDIR)/%.o,src/%.c,$(OBJS))
 CFLAGS := $(filter-out -O0 -O1 -O2 -O3 -Os -Oz -Og,$(CFLAGS)) $(OPT)
 ifeq ($(BUILD),release)
 CFLAGS += -DAGONZONE_RELEASE_BUILD
@@ -123,3 +125,33 @@ $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.c
 	$(V)$(CC) $(CFLAGS) $< -c -o $@
 $(OBJDIR)/agonvec/%.o: $(AGONVEC_ROOT)/src/%.asm
 	$(V)$(ASM) -march=ez80+full -I $(INCLUDEDIR) $< -o $@
+
+ifeq ($(BUILD),development)
+META := $(OBJDIR)/meta
+GAME_INPUTS := Makefile tools/benchmark_build.py $(GAME_SOURCES) $(GAME_HEADERS) $(GAME_INCLUDES)
+AV_INPUTS := mk/agonvec.mk tools/report_build.py $(patsubst $(AGONVEC_ROOT)/%,%,$(AGONVEC_SOURCES)) \
+  src/mos_lookup.h $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run version))
+RT_INPUTS := runtime.mk sources.mk linker.conf src/setflag.asm startup/crt0.src \
+  startup/arg_processing.c startup/static_exit.c src/textformat.c src/lib/libc/console_input.h \
+  $(RT_SOURCES) $(patsubst $(RT_ROOT)%,%,$(RT_HEADERS))
+BUILD_SETTINGS := adl=1 profile=$(PROFILE) projection_test=$(PROJECTION_TEST) \
+  fast_clip=$(FAST_CLIP) fast_projection=$(FAST_PROJECTION) ez80math=$(USE_EZ80MATH) \
+  ram_start=$(RAM_START) ram_size=$(RAM_SIZE) stacktop=$(STACKTOP)
+
+# Recheck commits and input contents on every build. The generator preserves
+# the header timestamp when the build identity has not changed.
+.PHONY: check-meta benchmark-artifact
+$(OBJS): $(META)/report_build.h
+$(META)/report_build.h: check-meta $(EZ80MATH_ARCHIVE)
+	$(V)python3 -B tools/benchmark_build.py $(META) $(BINDIR) $(AGONVEC_DIR) \
+	  $(AGONRUNTIME_ADDON_DIR) '$(EZ80MATH_ARCHIVE)' $(CC) $(TARGET) \
+	  '$(AGONVEC_MODULES)' '$(BUILD_SETTINGS)' '$(GAME_INPUTS)' '$(AV_INPUTS)' '$(RT_INPUTS)' \
+	  '$(CFLAGS)' '$(AGONVEC_CPPFLAGS)' '$(RT_CCFLAGS)' 'rcsD $(RT_ARCHIVE) $(RT_MEMBERS)' \
+	  '$(LINKERFLAGS)$(LINKBINARY) $(OBJS) $(LINKERLIBFLAGS)'
+all: benchmark-artifact
+# The SDK depends on BINDIR, whose mtime advances on first naming the BIN.
+# Mark the intermediate as part of that same completed link.
+benchmark-artifact: $(BINARY)
+	@if test $(BINDIR) -nt $(LINKBINARY); then touch -r $< $(LINKBINARY); fi
+	$(V)python3 -B $(AGONVEC_DIR)/tools/report_build.py $(META) --artifact $<
+endif
