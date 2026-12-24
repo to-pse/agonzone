@@ -313,7 +313,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     memset(sums,0,sizeof sums);
 #endif
     if(!BENCH_ACTIVE) hs_load();
-    else memset(highscores,0,sizeof highscores);
+    else highscores.count=0;
     vdp_mode(129); vdp_set_pixel_coordinates(); vdp_cursor_enable(false);
     vdp_define_colour(0,255,0,0,0); vdp_define_colour(1,255,play?255:0,play?0:100,0);
     vdp_define_colour(2,255,80,255,80); vdp_define_colour(3,255,255,255,255);

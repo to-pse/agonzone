@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Z is terminal like I and M. Its only storage is the hs_test RAM disk.
+/* Z is terminal like I and M. Its only storage is the in-memory codec buffer.
  * Hash the actual expanded PLOT/GCOL stream, including the updated cursor. */
 static uint32_t entry_hash,table_hash;
 static uint32_t score_hash(unsigned n) {

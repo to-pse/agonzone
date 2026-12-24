@@ -66,6 +66,14 @@ Use a writable SD root. The game looks for valid scores in `/agonzone.hi`,
 then `/agonzone.bak`, then `/agonzone.tmp`. It verifies a temporary file
 before rotating saves. If saving fails, the new score stays in memory for
 this run. Leave the backup and temporary files in place for recovery.
+If a read fails, the game can still display a valid fallback but will
+not save scores for the rest of the session.
+
+Loading an `AGONZONE-HIGHSCORES-1` file does not change it. The next
+successful save writes `AGONVEC-HIGHSCORES-1` with game ID `AGONZONE`
+and keeps the previous valid main file as `/agonzone.bak`. The original
+AGONZONE 0.2.0 cannot read the new format. Keep a separate copy of the
+old file if you plan to switch back, as later saves rotate the backup.
 
 ## Live controls in both builds
 

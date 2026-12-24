@@ -1,8 +1,11 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
-/* Host MOS stub: fail individual reads, writes and the final rename. */
-static struct { char bytes[256]; unsigned n; } sd[4];
-static unsigned opened,sd_writes,read_fail,short_write,rename_fail,empty_file,sd_opens;
+/* Isolated FatFS images. Only the CSV paths use the MOS handle interface. */
+typedef struct { char bytes[256]; unsigned n; } Image;
+static Image sd[4];
+static unsigned opened,sd_writes,short_write,rename_fail,empty_file,sd_opens;
+enum { SD_OK,OPEN_FAIL,SHORT_READ,READ_ERROR,READ_CLOSE,WRITE_CLOSE,VERIFY_MISMATCH };
+static unsigned sd_fault;
 static unsigned menu_case,menu_sync,menu_step,title_frames;
 static char csv_data[2125+85*4095+1],csv_path[CSV_PATH_SIZE];
 static unsigned csv_len,collision,deny_create,stat_error;
@@ -22,11 +25,8 @@ uint8_t mos_fopen(const char *path,uint8_t flags) {
         strcpy(csv_path,path);
         return opened=4;
     }
-    sd_opens++;
-    unsigned id=disk_id(path);
-    if(flags==FA_READ && !sd[id].n && empty_file!=id) return 0;
-    if(flags!=FA_READ) assert(id==3 && flags==(FA_WRITE|FA_CREATE_ALWAYS));
-    return opened=id;
+    assert(0);
+    return 0;
 }
 uint8_t ffs_stat(FILINFO *info,const char *path) {
     if(strstr(path,".csv")) {
@@ -44,15 +44,37 @@ uint8_t ffs_stat(FILINFO *info,const char *path) {
 uint8_t mos_fclose(uint8_t f) { assert(f && opened==f); opened=0; return 0; }
 static FIL *suite_file;
 uint8_t ffs_fopen(FIL *f,const char *path,uint8_t flags) {
-    assert(!suite_file && !strncmp(path,"/agonzone-bench-v2-",19));
-    if(!mos_fopen(path,flags)) return FR_DISK_ERR;
-    suite_file=f;
+    assert(!suite_file && !opened);
+    if(!strncmp(path,"/agonzone-bench-v2-",19)) {
+        if(!mos_fopen(path,flags)) return FR_DISK_ERR;
+        suite_file=f;
+        return FR_OK;
+    }
+    sd_opens++;
+    unsigned id=disk_id(path);
+    if(flags==FA_READ) {
+        if(id==1 && sd_fault==OPEN_FAIL) return FR_DISK_ERR;
+        if(!sd[id].n && empty_file!=id) return FR_NO_FILE;
+    } else {
+        assert(id==3 && flags==(FA_WRITE|FA_CREATE_ALWAYS));
+        sd[id].n=0;
+    }
+    opened=id;
+    f->flag=flags;
+    f->fptr=0;
     return FR_OK;
 }
 uint8_t ffs_fclose(FIL *f) {
-    assert(f==suite_file);
-    suite_file=NULL;
-    return mos_fclose(4);
+    if(suite_file) {
+        assert(f==suite_file);
+        suite_file=NULL;
+        return mos_fclose(4);
+    }
+    assert(opened);
+    int fail=(opened==1 && sd_fault==READ_CLOSE) ||
+             (f->flag&FA_WRITE && sd_fault==WRITE_CLOSE);
+    opened=0;
+    return fail?FR_DISK_ERR:FR_OK;
 }
 uint8_t rt_ffs_write(FIL *f,const char *p,size_t n,size_t *actual) {
     assert(f==suite_file && !recording && !gp_pending && !live && !sound_setup.channels);
@@ -61,31 +83,39 @@ uint8_t rt_ffs_write(FIL *f,const char *p,size_t n,size_t *actual) {
     *actual=mos_fwrite(4,(char *)p,n);
     return FR_OK;
 }
-uint8_t mos_feof(uint8_t f) { return read_fail!=f; }
-uint24_t mos_fread(uint8_t f,char *p,uint24_t n) {
-    assert(opened==f);
-    if(read_fail==f) return 0;
-    if(n>sd[f].n) n=sd[f].n;
-    memcpy(p,sd[f].bytes,n);
+uint8_t ffs_feof(FIL *f) { return f->fptr==sd[opened].n; }
+uint8_t ffs_ferror(FIL *f) {
+    (void)f;
+    return opened==1 && sd_fault==READ_ERROR?FR_DISK_ERR:FR_OK;
+}
+uint24_t ffs_fread(FIL *f,char *p,uint24_t n) {
+    assert(opened && opened<=3 && f->flag==FA_READ);
+    Image *file=&sd[opened];
+    if(n>file->n-f->fptr) n=file->n-f->fptr;
+    if(opened==1 && sd_fault==SHORT_READ && n) --n;
+    memcpy(p,file->bytes+f->fptr,n);
+    f->fptr+=n;
+    if(opened==3 && sd_fault==VERIFY_MISMATCH && n) p[n-1]^=1;
     return n;
 }
 uint24_t mos_fwrite(uint8_t f,char *p,uint24_t n) {
-    if(f==4) {
-        assert(opened==4 && csv_len+n<sizeof csv_data);
-        if(short_write && csv_len) n--;
-        memcpy(csv_data+csv_len,p,n);
-        csv_len+=n;
-        return n;
-    }
-    assert(f==3 && opened==f && n<=sizeof sd[f].bytes);
+    assert(f==4 && opened==4 && csv_len+n<sizeof csv_data);
+    if(short_write && csv_len) n--;
+    memcpy(csv_data+csv_len,p,n);
+    csv_len+=n;
+    return n;
+}
+uint24_t ffs_fwrite(FIL *f,const char *p,uint24_t n) {
+    assert(opened==3 && (f->flag&FA_WRITE) && n<=sizeof sd[3].bytes);
     sd_writes++;
-    sd[f].n=n-short_write;
-    memcpy(sd[f].bytes,p,sd[f].n);
-    return sd[f].n;
+    sd[3].n=n-short_write;
+    memcpy(sd[3].bytes,p,sd[3].n);
+    return f->fptr=sd[3].n;
 }
 uint8_t ffs_unlink(const char *path) {
     unsigned id=disk_id(path);
-    if(!sd[id].n) return FR_NO_FILE;
+    if(!sd[id].n && empty_file!=id) return FR_NO_FILE;
+    if(empty_file==id) empty_file=0;
     sd[id].n=0;
     return FR_OK;
 }
@@ -98,48 +128,127 @@ uint8_t ffs_rename(const char *from,const char *to) {
     return FR_OK;
 }
 
-static void check_storage(void) {
+static void put_score(unsigned id,const char *data) {
+    sd[id].n=strlen(data);
+    assert(sd[id].n<=sizeof sd[id].bytes);
+    memcpy(sd[id].bytes,data,sd[id].n);
+}
+static void expect_score(unsigned id,const char *data) {
+    assert(sd[id].n==strlen(data) && !memcmp(sd[id].bytes,data,sd[id].n));
+}
+
+static void check_migration(void) {
+    static const char legacy[]="AGONZONE-HIGHSCORES-1\n A ,00000900\nB&B,800\nC*!,800\nEND\n";
+    static const char common[]="AGONVEC-HIGHSCORES-1\nAGONZONE\n4\n A ,900\nB&B,800\nC*!,800\nNEW,800\nEND\n";
+    static const char *const invalid[]={
+        "AGONZONE-HIGHSCORES-1\nABC,1\n", "AGONZONE-HIGHSCORES-1\nABC,1\nEND",
+        "AGONZONE-HIGHSCORES-1\r\nABC,1\r\nEND\r\n", "AGONOIDS-HIGHSCORES-1\nABC,1\n",
+        "AGONVEC-HIGHSCORES-1\nAGONZONE\n2\nABC,1\nEND\n",
+        "AGONZONE-HIGHSCORES-1\nabc,1\nEND\n", "AGONZONE-HIGHSCORES-1\nABC,0\nEND\n",
+        "AGONZONE-HIGHSCORES-1\nABC,4294967296\nEND\n",
+        "AGONZONE-HIGHSCORES-1\nABC,1\nDEF,2\nEND\n"
+    };
+    put_score(1,legacy);
     hs_load();
+    assert(!sd_writes && !sd[2].n && !sd[3].n && highscores.count==3);
+    expect_score(1,legacy);
+    assert(hs_best()==900 && av_scores_rank(&highscores,800)==3);
+    assert(hs_insert("NEW",800) && sd_writes==1 && !sd[3].n);
+    expect_score(1,common);
+    expect_score(2,legacy);
+    hs_load();
+    assert(highscores.count==4 && sd_writes==1);
+    for(unsigned i=0;i<4;i++) {
+        assert(highscores.entries[i].score==(i?800:900));
+        assert(!memcmp(highscores.entries[i].initials," A B&BC*!NEW"+3*i,3));
+    }
+
+    /* A transient primary failure must inhibit writes even after the
+     * fault clears and a valid backup has already been published. */
+    for(unsigned fault=OPEN_FAIL;fault<=READ_CLOSE;fault++) {
+        sd_fault=fault;
+        hs_load();
+        sd_fault=SD_OK;
+        assert(!opened && highscores.count==3);
+        unsigned opens=sd_opens;
+        assert(!hs_insert("RAM",901) && hs_best()==901 && sd_opens==opens && sd_writes==1);
+        expect_score(1,common);
+        expect_score(2,legacy);
+    }
+    hs_load();
+    sd_fault=WRITE_CLOSE;
+    assert(!hs_insert("ERR",950));
+    expect_score(1,common);
+    expect_score(2,legacy);
+    sd[3].n=0;
+    sd_fault=VERIFY_MISMATCH;
+    assert(!hs_insert("TMP",990));
+    expect_score(1,common);
+    expect_score(2,legacy);
+    sd_fault=SD_OK;
+    put_score(3,common);
+    for(unsigned i=0;i<sizeof invalid/sizeof *invalid;i++) {
+        put_score(1,invalid[i]);
+        hs_load();
+        assert(highscores.count==3 && !opened);
+        expect_score(1,invalid[i]);
+    }
+    sd[2].n=0;
+    hs_load();
+    assert(highscores.count==4 && sd_writes==3);
+    short_write=1;
+    assert(!hs_insert("RAM",999));
+    expect_score(2,common); /* the only valid TMP was protected first */
+    short_write=0;
+    memset(sd,0,sizeof sd);
+    sd_writes=0;
+}
+
+static void check_storage(void) {
+    check_migration();
+    hs_load();
+    assert(!hs_best() && !highscores.count && !sd_writes);
     assert(hs_insert("ABC",10000));
     assert(hs_insert("DEF",UINT32_MAX));
     assert(!hs_insert("bad",7777) && !hs_insert("AAA",0) && sd_writes==2);
     hs_load();
     start_session();
-    assert(game.high==UINT32_MAX && highscores[1].score==10000);
+    assert(game.high==UINT32_MAX && highscores.entries[1].score==10000);
     short_write=1;
-    assert(!hs_insert("RAM",123456) && highscores[1].score==123456);
+    assert(!hs_insert("RAM",123456) && highscores.entries[1].score==123456);
     short_write=0; rename_fail=1;
-    assert(!hs_insert("AAA",234567) && highscores[1].score==234567);
+    assert(!hs_insert("AAA",234567) && highscores.entries[1].score==234567);
     rename_fail=0;
     hs_load();
-    assert(highscores[1].score==10000 && !highscores[2].score);
+    assert(highscores.entries[1].score==10000 && highscores.count==2);
     assert(hs_insert("BCD",345678));
-    read_fail=1;
+    sd_fault=SHORT_READ;
     hs_load();
-    assert(highscores[1].score==10000 && !hs_insert("EEE",555555) && sd_writes==5);
-    read_fail=0;
+    assert(highscores.entries[1].score==10000 && !hs_insert("EEE",555555) && sd_writes==5);
+    sd_fault=SD_OK;
     sd[1].n=0;
     empty_file=1;
     hs_load();
-    assert(highscores[1].score==10000 && !opened);
+    assert(highscores.entries[1].score==10000 && !opened);
     empty_file=0;
     assert(hs_insert("REC",444444) && sd[2].n);
     sd[3]=sd[1];
     sd[1].n=sd[2].n=0;
     hs_load();
-    assert(highscores[1].score==444444 && hs_insert("NEW",999999));
+    assert(highscores.entries[1].score==444444 && hs_insert("NEW",999999));
     assert(sd[1].n && sd[2].n && !sd[3].n);
     unsigned before=sd_writes;
-    assert(hs_test() && sd_writes==before);
+    unsigned opens=sd_opens;
+    assert(hs_test() && sd_writes==before && sd_opens==opens);
     hs_load();
-    assert(highscores[1].score==999999);
+    assert(highscores.entries[1].score==999999);
     memset(sd,0,sizeof sd);
     hs_load();
     for(unsigned i=0;i<HS_COUNT;i++) assert(hs_insert("888",UINT32_MAX));
     before=sd_writes;
     assert(!hs_insert("AAA",UINT32_MAX) && sd_writes==before);
     hs_load();
-    assert(highscores[9].score==UINT32_MAX);
+    assert(highscores.count==10 && highscores.entries[9].score==UINT32_MAX);
     mode=FULL;
     assert(show_scores(9,1)<sizeof replay);
     Entry e={.name="AAA"};

@@ -2,7 +2,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * AGONOIDS f522c674: arcade_tick, keyboard_buttons, center and menu_render.
  * The two post-game screens use the idle replay buffer, never a play frame. */
-enum { INITIALS_TIMEOUT=15*60, SCORE_PAGE=HUD_LAST+1,
+static const char initials_charset[]=AV_SCORES_ALPHABET;
+enum { initials_charset_count=sizeof initials_charset-1,
+       INITIALS_TIMEOUT=15*60, SCORE_PAGE=HUD_LAST+1,
        NAME_BYTES=3+18*6+4*6, CLOCK_BYTES=18*6 };
 typedef struct {
     char name[4];
@@ -99,9 +101,13 @@ static unsigned show_scores(int highlight,int failed) {
         p=score_colour(p,i==highlight?1:2);
         number(line,i+1,0);
         p=column(p,158,y,12,line);
-        const Highscore *h=&highscores[i];
-        p=column(p,270,y,12,h->score?h->name:"---");
-        if(h->score) number(line,h->score,6);
+        const av_score_entry *h=av_scores_at(&highscores,i);
+        if(h) {
+            memcpy(line,h->initials,3);
+            line[3]=0;
+        }
+        p=column(p,270,y,12,h?line:"---");
+        if(h) number(line,h->score,6);
         else strcpy(line,"------");
         p=caption(p,line,498-12*(int)strlen(line),y,12);
     }

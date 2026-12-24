@@ -36,7 +36,7 @@ static void seeded_game(uint16_t seed) {
 
 static void play_start(void) {
     uint16_t seed=fixed_seed;
-    game.high=highscores[0].score;
+    game.high=hs_best();
     if(!seed) {
         uint32_t now=getsysvar_time();
         seed=world_mix(now^(now>>16)^++games_started);
@@ -75,7 +75,7 @@ static void begin_play(unsigned reason) {
         arcade.demo=arcade.refresh=1;
         arcade.disabled=battle.disabled;
         battle.disabled=0;
-        game.high=highscores[0].score;
+        game.high=hs_best();
         seeded_game(seed);
         arcade.driver=(AutoPlayer){.helm.ai.rng=world_stream(seed,8)};
         battle.controller=&arcade.driver;
@@ -87,7 +87,7 @@ static void begin_play(unsigned reason) {
 }
 
 static void start_session(void) {
-    game.high=highscores[0].score;
+    game.high=hs_best();
     new_game();
 }
 

@@ -5,8 +5,8 @@
 ## Target system
 
 AGONZONE uses double-buffered 640×480 graphics, buffered VDP commands and
-General Poll. Both aspect settings use the same video mode. Rotating high
-score files requires `ffs_rename` and `ffs_unlink`, available from MOS 3.0.
+General Poll. Both aspect settings use the same video mode. High scores
+require MOS 3.0 or later for FatFS EOF, error, rename and unlink operations.
 See the [reference setups](README.md#get-started) for example configurations.
 
 ## Tools
@@ -55,8 +55,10 @@ must be writable for generated objects and the archive.
 Place **AGONVEC 0.1.4** (reference commit
 `7d828587c3738b5e58cc4e84a714d850883d091c`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `cli`, `clock`, `config`, `input` and `mos_env` through `mk/agonvec.mk`, which also
-selects `decimal`. Each variant builds its own C and assembly objects under
+selects `cli`, `clock`, `config`, `input`, `mos_env` and `scorestore` through
+`mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
+`scorestore.c` pre-includes `include/score_io.h` to remember read errors
+even when a fallback file loads. Each variant builds its own objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
 Both target builds use `input_adl.asm` with the live MOS keyboard map.
 The host fixture uses the equivalent `input.c` decoder.
@@ -183,13 +185,18 @@ leaves target build identity blank; `bench-motor` supplies test metadata.
 rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 av=${AGONVEC_DIR:-../agonvec}
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
+    -I"$av/include" -idirafter "$rt/include" -DAGONVEC_SCORESTORE=1 \
+    -fsanitize=undefined -fno-sanitize-recover=all -include include/score_io.h \
+    -c "$av/src/scorestore.c" -o "$work/scorestore.o"
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
-    -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 \
+    -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 -DAGONVEC_SCORESTORE=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
+    "$work/scorestore.o" "$av/src/scorecodec.c" "$av/src/scores.c" \
     "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
     "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
     "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \

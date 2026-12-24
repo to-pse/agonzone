@@ -40,14 +40,15 @@ the [host fixture](tests/frame_balance.c) can print it with `radar-table`.
 ## AGONVEC 0.1.4
 
 Both builds compile `src/cli.c`, `src/clock.c`, `src/decimal.c`, `src/config.c`,
-`src/input_adl.asm`, `src/mos_env.c` and `src/mos_lookup.asm` from
+`src/input_adl.asm`, `src/mos_env.c`, `src/mos_lookup.asm`, `src/scorestore.c`,
+`src/scorecodec.c` (with `src/scorecodec_internal.h`) and `src/scores.c` from
 [AGONVEC](BUILD.md#build-from-the-source-snapshot) with its public headers.
 The host fixture uses `src/input.c`.
 Development also uses `src/benchmark.c`, `include/agonvec/benchmark_run.h`,
 `src/benchmark_csv.c`, `src/csv.c`, `src/csv_wide.c`, `src/csv_ratio.c`,
 `src/report_meta.c`, `src/report_platform.c` and the AGONZONE field order
 from `tests/adl/az.c`.
-Copyright (C) 2026 agonvec contributors; CLI, clock, decimal and C input sources
+Copyright (C) 2026 agonvec contributors; CLI, clock, decimal, C input and high-score sources
 Copyright (C) 2026 Tobias Erichsen.
 [GNU GPL version 3 or later](LICENSE).
 
@@ -105,8 +106,11 @@ Copyright (c) 2026 Tobias Erichsen. Retain the [MIT notice](LICENSES/MIT.txt).
 The [v0.23 SDK](https://github.com/AgonPlatform/agondev/releases/tag/v0.23)
 is an external build dependency. Both configurations use the local
 `libagon.a` built from the subset of [commit 43b66c1](https://github.com/AgonPlatform/agondev/tree/43b66c104c5b99a3048a4905f6dd8c8e1f8d2af3/src/lib)
-and the MIT additions above. Development selects 117 members,
-Release 114. Four more objects are linked directly in each build.
+and the MIT additions above. Development selects 124 members,
+Release 121. Four more objects are linked directly in each build.
+Both use the unmodified `src/lib/libmos/ffs_{fopen,fclose,fread,fwrite,feof,ferror}.src`
+bridges supplied by [AGONRUNTIME-ADDON 0.1.5](BUILD.md#build-from-the-source-snapshot)
+from that SDK revision for high-score storage.
 
 The [maintainer's clarification](https://github.com/AgonPlatform/agondev/issues/59#issuecomment-7671949799)
 identifies [AgDev](https://github.com/pcawte/AgDev) and

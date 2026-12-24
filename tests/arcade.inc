@@ -134,6 +134,9 @@ static void check_statistics(void) {
 
 static void arcade_images(void) {
     static uint32_t hashes[2][256];
+    static av_score_entry rows[HS_COUNT];
+    av_scores_init(&highscores,rows,HS_COUNT);
+    highscores.count=5;
     for(unsigned pass=0;pass<2;pass++) {
         select_mode(pass?FULL_P:FULL);
         unsigned n=title_text();
@@ -153,9 +156,9 @@ static void arcade_images(void) {
             }
         }
         for(unsigned j=0;j<5;j++) {
-            highscores[j].score=123456;
-            for(unsigned k=0;k<j;k++) highscores[j].score*=10;
-            if(j==4) highscores[j].score=UINT32_MAX;
+            rows[j].score=123456;
+            for(unsigned k=0;k<j;k++) rows[j].score*=10;
+            if(j==4) rows[j].score=UINT32_MAX;
         }
         unsigned size=show_scores(-1,0);
         unsigned origins[6]={0};
@@ -283,7 +286,7 @@ static uint8_t demo_keys(void) {
     if(!arcade.demo) {
         if(stage==3) {
             assert(terrain.seed==230 && !arcade.active && !arcade.used && !games_started);
-            assert(!shot_busy(&shot) && !game.score && game.high==highscores[0].score);
+            assert(!shot_busy(&shot) && !game.score && game.high==hs_best());
             assert(!player.x && !player.z && !player.yaw && !impacts.live && !battle.dead);
             assert(active_port==(scenario==2?AV_JOY_2:AV_JOY_1));
             if(!age++) return 0; /* keep the original start source down */
@@ -367,7 +370,8 @@ static uint8_t fault_keys(void) {
 static uint8_t score_exit(void) {
     /* Only leave after the result screen; save initials via idle timeout. */
     assert(frame++<1200);
-    return score_frames && (arcade.used || arcade.diagnostic || fixed_seed || options.no_scores || sd_writes)?'Q':0;
+    return score_frames && (arcade.used || arcade.diagnostic || arcade.demo ||
+                            fixed_seed || options.no_scores || sd_writes)?'Q':0;
 }
 
 static void eligibility(void) {
@@ -375,13 +379,14 @@ static void eligibility(void) {
     keymap=av_mos_input_init();
     hs_load();
     arcade_key=score_exit;
-    for(unsigned k=0;k<5;k++) {
+    for(unsigned k=0;k<6;k++) {
         frame=score_frames=0;
         fixed_seed=k==2?42:0;
         options.no_scores=k==1;
         begin_play(0);
         assert(!arcade.used && !arcade.diagnostic && !game.high);
         if(k==3) arcade.diagnostic=1;
+        arcade.demo=k==4;
         if(!k) {
             automation(1); automation(0);
             assert(arcade.used && !battle.controller);
@@ -389,8 +394,9 @@ static void eligibility(void) {
         game.score=game.high=54000;
         game.state=GAME_OVER;
         assert(post_game()=='Q');
-        if(k<4) assert(score_frames==1 && !sd_writes);
-        else assert(sd_writes==1 && highscores[0].score==54000);
+        if(k<5) assert(score_frames==1 && !sd_writes);
+        else assert(sd_writes==1 && hs_best()==54000 &&
+                    !memcmp(highscores.entries[0].initials,"AAA",3));
     }
 }
 
@@ -487,13 +493,14 @@ static uint8_t cycle_keys(void) {
 }
 
 static void seed_isolation(void) {
+    hs_load();
+    assert(av_scores_insert(&highscores,1234,"ABC")==0);
     for(unsigned seed=0;seed<=42;seed+=42) {
         uint32_t expected=0;
         for(int pass=0;pass<2;pass++) {
             games_started=7;
             previous_seed=321;
             fixed_seed=seed;
-            highscores[0].score=1234;
             if(pass) {
                 begin_play(DEMO_START);
                 battle.radar=&radar;

@@ -12,7 +12,7 @@ static int post_game(void) {
     if(arcade.active) return AUTO_RESTART;
     int rank=-1,failed=0;
     if(!fixed_seed && !arcade.used && !arcade.demo && !arcade.diagnostic && !options.no_scores)
-        rank=hs_rank(game.score);
+        rank=av_scores_rank(&highscores,game.score);
 #ifndef AGONZONE_RELEASE_BUILD
     replay_size=chunk_count=0;
 #endif

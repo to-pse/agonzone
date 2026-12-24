@@ -199,7 +199,7 @@ static void check_tank_run(unsigned scenario) {
         assert(frame==11 && !game.release && score_script==22 && sd_writes==1);
         assert(score_frames==10 && title_frames==2 && menu_sync==2);
         hs_load();
-        assert(!strcmp(highscores[0].name,"B&B") && highscores[0].score==54000);
+        assert(hs_best()==54000 && !memcmp(highscores.entries[0].initials,"B&B",3));
         return;
     }
     if(scenario==M_KEYS) { assert(frame==20 && battle.disabled && mode==FULL_P); return; }

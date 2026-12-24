@@ -3,14 +3,13 @@
  * Adapted from AGONOIDS f522c674. */
 #ifndef HIGHSCORE_H
 #define HIGHSCORE_H
-#include <stdint.h>
+#include <agonvec/scores.h>
 #define HS_COUNT 10
-typedef struct { char name[4]; uint32_t score; } Highscore;
-extern Highscore highscores[HS_COUNT];
-extern const char initials_charset[];
-extern const unsigned initials_charset_count;
+extern av_scores highscores;
+static inline uint32_t hs_best(void) {
+    return highscores.count?highscores.entries[0].score:0;
+}
 void hs_load(void);
-int hs_rank(uint32_t score);
 int hs_insert(const char *name,uint32_t score);
 #ifndef AGONZONE_RELEASE_BUILD
 int hs_test(void);

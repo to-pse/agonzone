@@ -1,42 +1,40 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
+#include <string.h>
 
-/* Terminal diagnostic: its table replaces the session table until exit. */
+/* Terminal diagnostic: use the real ranking and codec in RAM only.
+ * The host FatFS fixture exercises rotation and injected I/O failures. */
+static int round_trip(void) {
+    size_t n;
+    av_score_format format;
+    if(av_scorecodec_encode(&highscores,store.game,work,sizeof work,&n)!=AV_SCORECODEC_OK || !n)
+        return 0;
+    av_scores_init(&highscores,entries,HS_COUNT);
+    return av_scorecodec_decode(&highscores,store.game,work,n-1,NULL)!=AV_SCORECODEC_OK &&
+           !highscores.count &&
+           av_scorecodec_decode(&highscores,store.game,work,n,&format)==AV_SCORECODEC_OK &&
+           format==AV_SCORE_FORMAT_AGONVEC;
+}
+
 int hs_test(void) {
-    TestDisk disk={0};
-    test=&disk;
-    hs_load();
-    int ok=!highscores[0].score && hs_rank(0)<0 && hs_rank(1)==0;
-    for(unsigned i=1;i<=HS_COUNT;i++) ok&=hs_insert("AZ ",i*1000);
-    ok&=hs_rank(1000)<0 && hs_rank(999)<0 && hs_rank(9000)==2;
-    ok&=hs_insert("A-1",9000) && highscores[9].score==2000;
-    ok&=hs_insert("MAX",UINT32_MAX) && hs_insert("BIG",3000000000UL);
-    hs_load();
-    ok&=highscores[0].score==UINT32_MAX && highscores[1].score==3000000000UL &&
-        !strcmp(highscores[3].name,"AZ ") && !strcmp(highscores[4].name,"A-1");
-    if(disk.len[PRIMARY]) disk.len[PRIMARY]--;
-    hs_load();
-    ok&=source==BACKUP && highscores[0].score==UINT32_MAX && highscores[1].score==10000;
-    disk.len[BACKUP]=0;
-    static const char *const bad[]={HEADER,HEADER "abc,1\n" FOOTER,
-        HEADER "AAA,4294967296\n" FOOTER,HEADER "AAA,0\n" FOOTER,
-        HEADER "AAA,1\nBBB,2\n" FOOTER};
-    for(unsigned i=0;i<sizeof bad/sizeof *bad;i++) {
-        disk.len[PRIMARY]=strlen(bad[i]);
-        memcpy(disk.data[PRIMARY],bad[i],disk.len[PRIMARY]);
-        hs_load();
-        ok&=source==FILES && !highscores[0].score;
-    }
-    disk.fail=1;
-    ok&=!hs_insert("RAM",9000) && highscores[0].score==9000;
-    disk.fail=0;
-    ok&=hs_insert("MAX",UINT32_MAX);
-    ok&=hs_insert("BAA",4000000000UL);
-    ok&=hs_insert("AZ1",100000);
-    ok&=hs_insert("VEC",15000);
-    hs_load();
-    ok&=highscores[0].score==UINT32_MAX && highscores[1].score==4000000000UL &&
-        highscores[4].score==9000;
-    test=NULL;
-    return ok;
+    av_scores_init(&highscores,entries,HS_COUNT);
+    int ok=!hs_best() && av_scores_rank(&highscores,0)<0 && av_scores_rank(&highscores,1)==0;
+    for(unsigned i=1;i<=HS_COUNT;i++) ok&=av_scores_insert(&highscores,i*1000,"AZ ")==0;
+    ok&=av_scores_rank(&highscores,1000)<0 && av_scores_rank(&highscores,999)<0;
+    ok&=av_scores_insert(&highscores,9000,"A-1")==2 && entries[9].score==2000;
+    ok&=av_scores_insert(&highscores,UINT32_MAX,"MAX")==0;
+    ok&=av_scores_insert(&highscores,3000000000UL,"BIG")==1;
+    ok&=round_trip() && highscores.count==HS_COUNT && hs_best()==UINT32_MAX &&
+        entries[1].score==3000000000UL && !memcmp(entries[3].initials,"AZ ",3) &&
+        !memcmp(entries[4].initials,"A-1",3);
+    static const char legacy[]="AGONZONE-HIGHSCORES-1\nRAM,9000\nEND\n";
+    av_score_format format;
+    ok&=av_scorecodec_decode(&highscores,store.game,legacy,sizeof legacy-1,&format)==AV_SCORECODEC_OK &&
+        format==AV_SCORE_FORMAT_AGONZONE && highscores.count==1 && hs_best()==9000;
+    ok&=av_scores_insert(&highscores,UINT32_MAX,"MAX")==0;
+    ok&=av_scores_insert(&highscores,4000000000UL,"BAA")==1;
+    ok&=av_scores_insert(&highscores,100000,"AZ1")==2;
+    ok&=av_scores_insert(&highscores,15000,"VEC")==3;
+    return ok && round_trip() && highscores.count==5 && hs_best()==UINT32_MAX &&
+           entries[1].score==4000000000UL && entries[4].score==9000;
 }

@@ -71,7 +71,9 @@ with **three lives**, respawn automatically and earn one extra life at
 After game over, enter three initials for a qualifying top-ten score. Use
 up/down to change a character, left/right to move and fire to advance or
 save. The game writes `/agonzone.hi`. Fixed seeds, demos and any use of
-Auto-Play exclude a game from the table.
+Auto-Play exclude a game from the table. The next save upgrades old scores
+to the AGONVEC format, which the original 0.2.0 cannot read. See
+[saving and recovery](GUIDE.md#playing-and-saving-scores).
 
 The default is **4:3**. If your display stretches the picture to **16:9**,
 use `--aspect=16:9` for one run or `SET AgonVec$Aspect 16:9` at the MOS
