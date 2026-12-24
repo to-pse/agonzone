@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := cli config mos_env
+override AGONVEC_MODULES := cli clock config mos_env
 ifeq ($(BUILD),development)
 override AGONVEC_MODULES += benchmark benchmark_csv
 META := $(OBJDIR)/meta
@@ -110,10 +110,11 @@ endif
 AGONVEC_OBJS := $(patsubst $(AGONVEC_ROOT)/src/%,$(OBJDIR)/agonvec/%.o,$(basename $(AGONVEC_SOURCES)))
 OBJS += $(AGONVEC_OBJS)
 $(LINKBINARY): $(AGONVEC_OBJS)
-AV_USERS := $(OBJDIR)/main.o $(AGONVEC_OBJS)
+AV_USERS := $(OBJDIR)/main.o $(OBJDIR)/gameplay.o $(AGONVEC_OBJS)
 $(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
 $(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_HEADERS)/version.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(AV_HEADERS)/cli.h
+$(OBJDIR)/gameplay.o $(OBJDIR)/agonvec/clock.o: $(AV_HEADERS)/clock.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/config.o: $(AV_HEADERS)/config.h $(AV_HEADERS)/env.h
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/mos_env.o: $(AV_HEADERS)/mos_env.h $(AV_HEADERS)/env.h
 $(OBJDIR)/agonvec/cli.o $(OBJDIR)/agonvec/decimal.o: $(AV_HEADERS)/decimal.h

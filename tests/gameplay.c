@@ -96,6 +96,20 @@ static void check_time(void) {
     assert(!game_steps(&p,50000) && game_steps(&p,50001)==1);
     p=(Player){.clock=50001};
     assert(!game_steps(&p,50001));
+
+    /* Cross the low 24-bit boundary with an outstanding half-step. */
+    p.clock=0x00fffffe;
+    assert(!game_steps(&p,0x00ffffff) && game_steps(&p,0x01000000)==1);
+    /* Long gaps must not alias short updates, even across a 32-bit wrap.
+     * Only the odd tick can survive into the next sample. */
+    const uint32_t gaps[]={0xffffff,0x1000000,0x1000001,0x2000002,UINT32_MAX};
+    for(unsigned i=0;i<sizeof gaps/sizeof *gaps;i++) {
+        p.clock=UINT32_MAX-10;
+        uint32_t now=p.clock+gaps[i];
+        assert(game_steps(&p,now)==MAX_STEPS);
+        assert(!game_steps(&p,now));
+        assert(game_steps(&p,now+1)==(gaps[i]&1));
+    }
 }
 
 static void check_contacts(void) {

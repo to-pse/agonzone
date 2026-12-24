@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "gameplay.h"
 #include "wireframe.h"
+#include <agonvec/clock.h>
 #include <stddef.h>
 
 #ifndef AGONZONE_RELEASE_BUILD
@@ -19,9 +20,17 @@ const unsigned landscape_count=sizeof landscape/sizeof *landscape;
 #endif
 
 unsigned game_steps(Player *p,uint32_t now) {
+    /* Keep the full-width anchor (including any odd tick) as the sole
+     * persistent state. Advance a relative clock from that anchor. */
     uint32_t ticks=now-p->clock;
-    p->clock=now-(ticks&1);
-    return ticks>=2*MAX_STEPS?MAX_STEPS:(unsigned)ticks>>1;
+    /* A gap too long for av_tick always exceeds the catch-up limit.
+     * Preserve its parity and let the clock discard excess whole steps. */
+    if(ticks>AV_TICK_MAX) ticks=2*(MAX_STEPS+1)+(ticks&1);
+    av_clock clock;
+    av_clock_init(&clock,0,2,MAX_STEPS);
+    unsigned steps=av_clock_advance(&clock,(av_tick)ticks);
+    p->clock=now-clock.phase;
+    return steps;
 }
 
 enum { NEIGHBORS=4 };

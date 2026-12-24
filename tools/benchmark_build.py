@@ -49,7 +49,7 @@ if __name__ == "__main__":
         components["ez80math"] = verified_math(Path(archive), Path(output))
 
     # runtime.mk gives textformat its own C flags. The AV additions apply to
-    # main.o and AGONVEC C objects; mos_lookup.asm uses the add-on include path.
+    # main.o, gameplay.o and AGONVEC C objects; mos_lookup.asm uses the add-on include path.
     rt_c = split(runtime)
     text = [f for f in rt_c if f != "-Oz"] + [
         "-DAGONDEV", "-O2", "-fno-builtin-printf", "-fno-builtin-snprintf"]
