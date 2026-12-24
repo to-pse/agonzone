@@ -20,7 +20,7 @@ typedef struct {
 } PairResult;
 static PairResult pair_result[2];
 static ObjectCounts pair_counts[2];
-static unsigned pair_leg,pair_index,pair_reverse,pair_sound,pair_bg,pair_disc,pair_kind,pair_bytes,pair_error;
+static unsigned pair_leg,pair_index,pair_reverse,pair_sound,pair_bg,pair_disc,pair_kind,pair_error;
 static unsigned pair_on(void) { return pair_leg^pair_reverse; }
 #include "world_test.inc"
 static unsigned pair_audible(void) { return pair_bg || pair_on(); }
@@ -32,10 +32,9 @@ static uint8_t pair_yaw(void) {
 /* Select by confirmed-window index, never by wall time. These triggers do
  * not mutate the fixture, nor does the fixture feed the live sound observer. */
 static void pair_audio(uint32_t now) {
-    pair_bytes=0;
     if(!recording) {
         if(pair_audible() && !pair_index)
-            pair_bytes=sound_motor(sound_wire,now,1,1)-sound_wire;
+            sound_motor(now,1,1);
         return;
     }
     if(options.benchmark==MOTOR_PAIR) return;
@@ -56,18 +55,16 @@ static void pair_audio(uint32_t now) {
     r->pings+=!!(bits&S_PING);
     r->doubles+=!!(bits&(bits-1));
     sound.loss=0; /* pre-arbitrated, no frame-rate-dependent gate */
-    pair_bytes=sound_effects(sound_wire,now,bits,0)-sound_wire;
+    sound_effects(now,bits,0);
 }
 
 static int pair_motors(void) {
-    if(!pair_audible()) return audio_stopped(sound_setup.channels);
-    for(unsigned k=0;k<2;k++) {
-        uint8_t query[]={AUDIO_HEAD(k,1)};
-        if(audio_request(query,sizeof query)!=7) return 0;
-    }
+    if(!pair_audible()) return audio_stopped();
+    for(unsigned k=0;k<2;k++)
+        if(!av_audio_external_query_status(&audio,k) || audio.reply!=7) return 0;
     if(pair_kind || pair_wld) for(unsigned k=BUZZ;k<CRASH;k++) {
-        uint8_t query[]={AUDIO_HEAD(k,1)};
-        if(audio_request(query,sizeof query)!=(pair_kind==MISSILE && pair_on() && pair_index==PAIR_END?7:0)) return 0;
+        unsigned expected=pair_kind==MISSILE && pair_on() && pair_index==PAIR_END?7:0;
+        if(!av_audio_external_query_status(&audio,k) || audio.reply!=expected) return 0;
     }
     return 1;
 }
@@ -88,15 +85,14 @@ static void pair_flight(void) {
 
 /* Geometry determines flight audibility. Append to the ordinary bundle
  * only after clipping, without issuing a second UART transfer. */
-static unsigned pair_disc_audio(void) {
-    if(!recording || !pair_on()) return pair_bytes;
+static void pair_disc_audio(void) {
+    if(!recording || !pair_on()) return;
     PairResult *r=pair_result+1;
-    uint8_t *start=sound_wire+pair_bytes;
+    unsigned base=audio.state.used;
     int hit=pair_index==PAIR_WARM+216;
-    unsigned n=sound_disc(start,hit,disc_frame.edges && saucer.state==SAUCER_FLY)-start;
-    r->extra_audio+=n;
-    for(unsigned i=0;i<n;i+=start[i+4]==9?5:10) r->extra_commands++;
-    return pair_bytes+n;
+    sound_disc(hit,disc_frame.edges && saucer.state==SAUCER_FLY);
+    r->extra_audio+=audio.state.used-base;
+    for(unsigned i=base;i<audio.state.used;i+=sound_wire[i+4]==9?5:10) r->extra_commands++;
 }
 
 /* Isolate the movement workload from the matched display path and radar. */
@@ -170,11 +166,10 @@ static void pair_frame(const Point3 *camera,uint8_t yaw) {
     if(pair_wld && recording) world_motion(i);
     if(pair_sound) pair_audio(start);
     if(pair_kind==MISSILE && recording && pair_on()) {
-        uint8_t *base=sound_wire+pair_bytes;
-        unsigned n=sound_missile(base,missile_level(),0)-base;
-        r->extra_audio+=n;
-        for(unsigned j=0;j<n;j+=base[j+4]==2?6:10) r->extra_commands++;
-        pair_bytes+=n;
+        unsigned base=audio.state.used;
+        sound_missile(missile_level(),0);
+        r->extra_audio+=audio.state.used-base;
+        for(unsigned j=base;j<audio.state.used;j+=sound_wire[j+4]==2?6:10) r->extra_commands++;
     }
     uint32_t elapsed=av_vdp_now()-start;
     if(recording) {
@@ -346,7 +341,7 @@ static int pair_ok(void) {
            a->world_lines==b->world_lines && (pair_kind || b->range==128))) && b->contact==64;
     if(!pair_bg) ok=ok && b->direction==64 && b->bright==79 && b->dim==171;
     if(pair_sound) {
-        ok=ok && sound_setup.ready && sound_setup.bytes==sound_init_size() && !pair_error && pair_audio_ok(b) &&
+        ok=ok && sound_setup.ready && audio.setup_bytes==sound_init_size() && !pair_error && pair_audio_ok(b) &&
            a->range==b->range && a->direction==b->direction && a->contact==b->contact &&
             a->bright==b->bright && a->dim==b->dim && (pair_wld || a->all_lines==b->all_lines);
         if(!pair_kind && !pair_wld) ok=ok && b->time.sent==a->time.sent+(pair_disc?b->disc_wire:b->time.bg_wire) &&

@@ -18,7 +18,7 @@ static unsigned disk_id(const char *path) {
 uint8_t mos_fopen(const char *path,uint8_t flags) {
     assert(!opened);
     if(strstr(path,".csv")) {
-        assert(!recording && !gp_pending && !live && !sound_setup.channels);
+        assert(!recording && !gp_pending && !live && !audio.state.owned);
         assert(flags==(FA_WRITE|FA_CREATE_NEW) && !csv_len && !collision && !stat_error);
         assert(strlen(path)<sizeof csv_path);
         if(deny_create) return 0;
@@ -77,7 +77,7 @@ uint8_t ffs_fclose(FIL *f) {
     return fail?FR_DISK_ERR:FR_OK;
 }
 uint8_t rt_ffs_write(FIL *f,const char *p,size_t n,size_t *actual) {
-    assert(f==suite_file && !recording && !gp_pending && !live && !sound_setup.channels);
+    assert(f==suite_file && !recording && !gp_pending && !live && !audio.state.owned);
     assert(n<=AV_CSV_LINE_MAX && p[n-1]=='\n' && !p[n]);
     assert(csv_len?p==(char *)cmd:p==suite_header && n==2125);
     *actual=mos_fwrite(4,(char *)p,n);

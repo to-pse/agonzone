@@ -71,7 +71,7 @@ static void save_setup(Setup *s) {
     s->renderer_ticks=object_init_ticks;
     s->renderer_bytes=object_inits?object_init_bytes+radar_init_bytes+bg_init_bytes+model_init_bytes:0;
     s->audio_ticks=sound_setup.ticks;
-    s->audio_bytes=sound_setup.bytes;
+    s->audio_bytes=sound_setup.tried?audio.setup_bytes:0;
 }
 
 static const char *check_scene(void) {

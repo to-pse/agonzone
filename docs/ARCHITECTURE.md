@@ -63,7 +63,12 @@ saucer. The sight, damage overlay and board follow. REF replaces the PLAY
 scene with [fixed geometry](../src/dev/reference.inc). Both routes use
 the [projection pipeline](PROJECTION.md) and [VDP transport](VDP.md).
 
-[Sound events](../src/sound.inc) drive [VDP voices](../src/vdp_audio.inc).
+[Sound events](../src/sound.inc) drive AGONVEC `audio_external` voices.
+The game sets the channel plan, synthesis and priorities. The owner queues
+commands in `sound_wire` for one explicit send after geometry. Development
+checks running motors against the already accounted frame GP at a pair
+boundary. Stop and busy checks use their own cursor barrier. A failed
+audio exchange disables further probes on that owner for the session.
 Waveforms and envelopes are configured at setup; the game batches events
 and orders stops and retriggers for competing voices. The VDP runs the
 envelopes without a stream of per-tick volume changes. The motor table in

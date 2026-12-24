@@ -37,6 +37,7 @@ static uint16_t port=UINT16_MAX;
 static unsigned map_reads,stick_reads;
 static unsigned raster,plain;
 static union { SYSVAR system; uint8_t bytes[0x38]; } mos;
+volatile SYSVAR *sys_vars=&mos.system;
 static uint8_t *const vars=mos.bytes;
 static uint8_t token;
 static unsigned time_samples,point_queries,point_fail,restored;
@@ -242,10 +243,6 @@ static int mode_packet(const uint8_t *p,unsigned n) {
 void vdp_define_colour(int l,int p,int r,int g,int b) {
     (void)l; (void)p; (void)r; (void)g; (void)b;
 }
-void vdp_request_text_cursor_position(bool wait) {
-    assert(!wait && !phase && !gp_pending); /* audio setup */
-    vars[sysvar_vdp_pflags]|=vdp_pflag_cursor;
-}
 void mos_puts(const char *data,uint24_t n,char delimiter) {
     const uint8_t *p=(const uint8_t *)data;
     int gp_request=n==4 && !memcmp(p,"\x17\x00\x80",3);
@@ -253,7 +250,7 @@ void mos_puts(const char *data,uint24_t n,char delimiter) {
     if(mode_packet(p,n)) return;
     if(n==3 && !memcmp(p,"\x17\0\x82",3)) {
         assert(!phase && !(vars[sysvar_vdp_pflags]&vdp_pflag_cursor));
-        if(obj_case || mode==FULL_P) init_wire+=3;
+        if(!audio.state.owned && (obj_case || mode==FULL_P)) init_wire+=3;
         if(++cursor_queries==cursor_fail) return;
         unsigned cells=obj_case || mode==FULL_P?cursor:foreign==1?1:stored;
         mos.system.cursorX=cells%80;

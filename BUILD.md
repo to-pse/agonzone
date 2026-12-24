@@ -52,10 +52,10 @@ Place the complete **ez80math 0.1.10** source tree (reference commit
 in `public/ez80math.h` and run the library's `lib` target. The library tree
 must be writable for generated objects and the archive.
 
-Place **AGONVEC 0.1.7** (reference commit
-`4e33d991229c248583ad8f42dfee6ceda21826d9`) at `../agonvec` or export
+Place **AGONVEC 0.1.9** (reference commit
+`9d3bed77dcdaa34454c20c87487bb7b588ba9efc`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
+selects `audio_external`, `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
 `scorestore`, `text_relative` and `vdp` through
 `mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
 `scorestore.c` pre-includes `include/score_io.h` to remember read errors
@@ -69,7 +69,9 @@ with a coherent 32-bit MOS clock.
 queries in `vdp.c`. It uses the game's existing setup and release fences.
 `text_relative` adds `text`, `display`, `font` and `plot`. The writer
 builds programs in the game's existing buffers without a separate font bank.
-Only Development selects `benchmark` and `benchmark_csv`. The former enables
+`audio_external` shares the frame transport and uses the game's 144-byte
+buffer. Only Development enables `audio_diagnostics` for checked probes
+and selects `benchmark` and `benchmark_csv`. The former enables
 optional values for `--benchmark` and supplies the PLAY step controller.
 The latter brings in `csv`, `csv_wide`, `report_meta` and `report_platform`.
 
@@ -200,20 +202,24 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -DAGONVEC_RESIDENT=1 -fsanitize=undefined -fno-sanitize-recover=all -include tests/vdp_mos.h \
     -c "$av/src/vdp.c" -o "$work/vdp.o"
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
+    -I"$av/include" -idirafter "$rt/include" -DAGONVEC_AUDIO_DIAGNOSTICS=1 \
+    -fsanitize=undefined -fno-sanitize-recover=all -include tests/rt_fatfs.h \
+    -c "$av/src/audio_external.c" -o "$work/audio_external.o"
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -idirafter "$rt/include" -DAGONVEC_RESIDENT=1 \
     -fsanitize=undefined -fno-sanitize-recover=all -include tests/rt_fatfs.h \
     -c "$av/src/resident_group.c" -o "$work/resident_group.o"
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
     -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 -DAGONVEC_SCORESTORE=1 -DAGONVEC_RESIDENT=1 \
-    -DAGONVEC_TEXT_RELATIVE=1 \
+    -DAGONVEC_TEXT_RELATIVE=1 -DAGONVEC_AUDIO_DIAGNOSTICS=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
     "$work/vdp.o" "$work/scorestore.o" "$av/src/scorecodec.c" "$av/src/scores.c" \
-    "$work/resident_group.o" "$av/src/resident_io.c" \
+    "$work/audio_external.o" "$work/resident_group.o" "$av/src/resident_io.c" \
     "$av/src/text_relative.c" "$av/src/text.c" "$av/src/plot.c" \
     "$av/src/display.c" "$av/src/font.c" \
     "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
@@ -224,6 +230,9 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
 "$work/frame" arcade-ports --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
+for t in setup unit boundary cursor late listen fail timeout life sync mismatch; do
+    "$work/frame" "sound-$t" --aspect=4:3
+done
 "$work/frame" text-programs --aspect=4:3
 "$work/frame" text-programs --aspect=16:9
 "$work/frame" bench-names --aspect=16:9

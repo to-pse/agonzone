@@ -5,6 +5,7 @@
 #include <string.h>
 #include <agon/mos.h>
 #include <agon/vdp.h>
+#include <agonvec/audio_external.h>
 #include <agonvec/mos_input.h>
 #include <agonvec/resident_group.h>
 #include <agonvec/text_relative.h>
@@ -21,7 +22,7 @@
 #ifdef AGONZONE_PROFILE
 #include "dev/profile.inc"
 #endif
-static void complete_async(uint32_t check);
+static uint8_t complete_async(uint32_t check);
 static int emit_program(const MeshPoint *p,unsigned type);
 
 #include "plot.inc"
@@ -98,7 +99,6 @@ static void object_release(int wait) {
     av_resident_group_emergency(&buffers);
 }
 
-#include "vdp_audio.inc"
 #include "sound.inc"
 
 #ifndef AGONZONE_RELEASE_BUILD
@@ -194,9 +194,9 @@ static uint32_t frames,total;
 #endif
 
 /* ACK_ASYNC only. Never clear the MOS byte. A matching first read needs no wait. */
-static void complete_async(uint32_t check) {
+static uint8_t complete_async(uint32_t check) {
     uint8_t result=drain_frame(&check);
-    if(result==AV_VDP_IDLE) return;
+    if(result==AV_VDP_IDLE) return result;
     DEV_ONLY(gp_ready=result==AV_VDP_READY;)
     uint32_t end=ack.end;
     wait_ticks=end-check;
@@ -205,6 +205,7 @@ static void complete_async(uint32_t check) {
         else if(session.pending) session_error();
         session.pending=session.display=0;
     }
+    return result;
 }
 
 static void count_frame(void) {
@@ -229,7 +230,7 @@ static void commit_async(void) {
 
 static void setup_print(void) {
     if(sound_setup.tried) printf("Sound SYNTH %s: %u bytes, %lu ticks\n",
-        sound_setup.ready?"init":"unavailable",sound_setup.bytes,(unsigned long)sound_setup.ticks);
+        sound_setup.ready?"init":"unavailable",(unsigned)audio.setup_bytes,(unsigned long)sound_setup.ticks);
     if(object_failed) printf("P unavailable: buffer check failed, ID 5A%02X\n",object_failed);
     if(object_inits) printf("P init: %u x %u bytes, %lu ticks total, %u IDs\n",
         object_inits,object_init_bytes,(unsigned long)object_init_ticks,OBJ_IDS);
@@ -494,9 +495,19 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
                 sample.elapsed+=check-now;
             }
 #endif
-            complete_async(check);
+            DEV_ONLY(uint8_t confirmed=) complete_async(check);
             if(sync_error) break;
             commit_async();
+#ifndef AGONZONE_RELEASE_BUILD
+            /* The frame GP followed audio on this transport. Consume its
+             * actual result here, before any other output; never cache it. */
+            if(trial==RADAR_TEST && pair_sound && (measure || end_window) &&
+               pair_audible() && audio.needs_barrier &&
+               !av_audio_external_ack_gp(&audio,&transport,confirmed)) {
+                pair_error=1;
+                break;
+            }
+#endif
             now=check+wait_ticks;
             DEV_ONLY(last=now;)
         }
@@ -507,7 +518,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
             recording=NULL;
             if(pair_sound) {
                 sound_stop();
-                if(!audio_stopped(sound_setup.channels)) pair_error=1;
+                if(!audio_stopped()) { pair_error=1; break; }
             }
             if(quit || pair_leg==2 || (bench.scene && pair_error)) break;
             strcpy(timing,pair_on()?"ON ":"OFF");
@@ -893,7 +904,10 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
          * replay and geometry counters; TX is a subset of HUD_TX. */
         unsigned audio_bytes=0;
 #ifndef AGONZONE_RELEASE_BUILD
-        if(pair_sound) audio_bytes=pair_disc?pair_disc_audio():pair_bytes;
+        if(pair_sound) {
+            if(pair_disc) pair_disc_audio();
+            audio_bytes=audio.state.used;
+        }
         else
 #endif
         if(battle.sound) {
@@ -905,7 +919,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
         DEV_ONLY(uint32_t audio_tx=0;)
         if(audio_bytes) {
             DEV_ONLY(uint32_t before=av_vdp_now();)
-            submit(sound_wire,audio_bytes);
+            sound_send();
 #ifndef AGONZONE_RELEASE_BUILD
             audio_tx=av_vdp_now()-before;
             tx_ticks+=audio_tx;
@@ -1057,7 +1071,8 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     else
 #endif
         if(sync_error==PIXEL_TIMEOUT) printf("STOP: pixel timeout\n");
-        else if(sync_error==RESIDENT_ERROR) printf("STOP: resident transport error\n");
+    else if(sync_error==RESIDENT_ERROR) printf("STOP: resident transport error\n");
+    else if(sync_error==AUDIO_ERROR) printf("STOP: audio output error\n");
         else if(sync_error) printf("%s-%c STOP: GP %s (err=%u)\n",names[mode],'A'+variant,
                               sync_error==GP_TIMEOUT?"timeout":"mismatch",(unsigned)sync_error);
     if(options.statistics DEV_ONLY(|| trial || step || !battle.world)) setup_print();

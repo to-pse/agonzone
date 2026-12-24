@@ -88,6 +88,26 @@ separate drawing flush and pixel query; B uses the query alone.
 replies now stop the run at the same tick or poll limit as GP.
 A completed fence is not an independent measurement of physical scanout.
 
+## Audio on the frame transport
+
+The [sound code](../src/sound.inc) binds one `av_audio_external` owner
+to the same `av_vdp`. Append directly to the 144-byte wire buffer. Send
+the occupied span once after geometry, before HUD, swap and the frame GP.
+There is no automatic flush or drain. Complete a pending frame before
+setup, stop, diagnostics or release.
+
+Only Development checks running motors. At a pair boundary, pass the
+actual READY or BLOCKED result to `av_audio_external_ack_gp` immediately
+after `commit_async()`. The GP must follow the last audio write on this
+ordered stream. Never save the result for a later write. Stop and busy
+checks still require their own cursor barrier.
+
+An audio setup timeout disables sound for the session. A lost diagnostic
+reply ends the test; do not reuse an uncertain reply slot. Release only
+channels with a confirmed ENABLE, even after partial setup. On transport
+failure send the audio resets, emergency resident cleanup and split leave
+without requesting further replies.
+
 ## Accounting and fault tests
 
 Use `av_vdp_now()` for coherent unsigned 32-bit MOS timestamps. Keep the

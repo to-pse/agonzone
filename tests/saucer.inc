@@ -259,27 +259,27 @@ static void disc_geometry_test(void) {
 }
 
 static void disc_sound_test(void) {
-    assert(sound_init() && setup_wire==692 && sound_setup.channels==14);
+    assert(sound_init() && setup_wire==692 && audio.state.owned==14);
     disc_frame.edges=1;
     disc_place(0,240,0);
-    unsigned n=sound_frame(0);
+    unsigned n=emit_sound_frame(0);
     assert(n==30 && sound_wire[23]==9);
-    assert(audio_packet(sound_wire,n) && !sound_frame(100));
+    assert(!sound_frame(100));
     disc_frame.edges=0;
-    n=sound_frame(101);
+    n=emit_sound_frame(101);
     assert(n==5 && sound_wire[3]==9 && sound_wire[4]==9);
-    assert(audio_packet(sound_wire,n) && !sound_frame(102));
+    assert(!sound_frame(102));
     sound_events.events=S_DISINT;
-    n=sound_frame(103);
-    assert(n==15 && sound_wire[3]==10 && audio_packet(sound_wire,n));
+    n=emit_sound_frame(103);
+    assert(n==15 && sound_wire[3]==10);
     disc_frame.edges=1;
-    n=sound_frame(104);
-    assert(n==15 && sound_wire[3]==10 && sound_wire[8]==9 && audio_packet(sound_wire,n));
+    n=emit_sound_frame(104);
+    assert(n==15 && sound_wire[3]==10 && sound_wire[8]==9);
     saucer_flash(&saucer);
     sound_events.events=S_FIRE|S_LOSS|S_BUMP|S_BONUS|S_DISINT;
-    n=sound_frame(105);
+    n=emit_sound_frame(105);
     assert(n==80 && sound_wire[63]==9 && sound_wire[68]==10);
-    assert(audio_packet(sound_wire,n) && __builtin_popcount(running_mask)==7);
+    assert(__builtin_popcount(running_mask)==7);
     for(unsigned i=1;i<=16;i++) {
         saucer_step(&saucer,&player,game.score);
         assert(!sound_frame(105+2*i) && !(running_mask&(1u<<9)));

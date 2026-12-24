@@ -46,17 +46,11 @@ static av_vdp transport;
 static av_vdp_fence ack;
 #define gp_pending (transport.status==AV_VDP_PENDING)
 static int sync_error;
-enum { SYNC_OK, GP_TIMEOUT, GP_MISMATCH, REPLAY_LIMIT, PIXEL_TIMEOUT, RESIDENT_ERROR, GP_LIMIT=120 };
+enum { SYNC_OK, GP_TIMEOUT, GP_MISMATCH, REPLAY_LIMIT, PIXEL_TIMEOUT, RESIDENT_ERROR, AUDIO_ERROR, GP_LIMIT=120 };
 
 /* Never let an implicit, unmeasured drain consume a frame. */
 static void submit(const void *p,unsigned n) {
     if(!sync_error && (gp_pending || !av_vdp_send(&transport,p,n))) sync_error=GP_MISMATCH;
-}
-
-/* Audio teardown must still silence channels after a lost reply. */
-static void cleanup_bytes(const void *p,unsigned n) {
-    if(sync_error) mos_puts(p,n,0);
-    else submit(p,n);
 }
 
 static void pixel_sync(void) {

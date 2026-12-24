@@ -101,7 +101,7 @@ static void csv_details(void) {
     number_field(object_init_ticks);
     number_field((uint32_t)object_inits*object_init_bytes+
                  (uint32_t)radar_inits*(radar_init_bytes+bg_init_bytes+model_init_bytes));
-    number_field(sound_setup.ticks); number_field(sound_setup.bytes);
+    number_field(sound_setup.ticks); number_field(sound_setup.tried?audio.setup_bytes:0);
     blanks(15); /* world timings and hashes are suite-only */
 }
 

@@ -393,40 +393,39 @@ static void flight_programs(void) {
 }
 
 static void missile_sound_test(void) {
-    assert(sound_init() && setup_wire==692 && sound_setup.channels==14);
+    assert(sound_init() && setup_wire==692 && audio.state.owned==14);
     rocket_at(1536,96);
-    unsigned n=sound_frame(0);
-    assert(n==40 && sound.buzz==2 && audio_packet(sound_wire,n));
+    unsigned n=emit_sound_frame(0);
+    assert(n==40 && sound.buzz==2);
     for(int d=2048;d>=0;d--) {
         enemy.body.z=-d;
         int old=sound.buzz,level=d>=1920?0:(15-d/128+1)/2;
-        n=sound_frame(1);
+        n=emit_sound_frame(1);
         assert(sound.buzz==level && n==(old==level?0u:!level?10u:!old?20u:12u));
-        if(n) assert(audio_packet(sound_wire,n));
         assert(!sound_frame(2));
     }
     for(int ram=0;ram<2;ram++) {
         enemy.mode=ENEMY_OFF;
         sound_events.events=(ram?S_RAM:S_MISSILE)|S_COVER;
-        n=sound_frame(1000*ram+10);
+        n=emit_sound_frame(1000*ram+10);
         assert(n==25 && word_le(sound_wire+23)==(ram?732:151));
-        assert(audio_packet(sound_wire,n) && !sound.buzz && !notes[3]);
+        assert(!sound.buzz && !notes[3]);
         enemy.mode=ENEMY_AI;
-        n=sound_frame(1000*ram+200);
-        assert(n==25 && audio_packet(sound_wire,n));
+        n=emit_sound_frame(1000*ram+200);
+        assert(n==25);
     }
     enemy.kind=TANK;
     sound_events.events=S_RAM|S_LOSS;
-    n=sound_frame(2000);
-    assert(n==25 && audio_packet(sound_wire,n) && notes[3]==1 && notes[13]==2 && !sound.buzz);
+    n=emit_sound_frame(2000);
+    assert(n==25 && notes[3]==1 && notes[13]==2 && !sound.buzz);
     sound_stop();
     /* Force all replacements together, even though a fresh motor start
      * normally finds the other groups empty. */
     sound.contact=5; sound.message=6; sound.disc=FLIGHT; sound.crash=1;
     enemy.kind=MISSILE;
     sound_events.events=S_FIRE|S_LOSS|S_BUMP|S_BONUS|S_DISINT;
-    n=sound_frame(3000);
-    assert(n==135 && n<=sizeof sound_wire && audio_packet(sound_wire,n));
+    n=emit_sound_frame(3000);
+    assert(n==135 && n<=sizeof sound_wire);
     assert(__builtin_popcount(running_mask)==9);
     sound_release();
     check_audio_clean();
@@ -476,11 +475,13 @@ static void check_missile(const char *test) {
     if(!strcmp(test,"fail")) {
         for(unsigned i=60;i<=84;i++) {
             if(i>74 && i<82) continue;
+            audio=(av_audio_external){0};
             memset(&sound_setup,0,sizeof sound_setup);
             audio_fail=audio_calls+i;
             assert(!sound_init() && !sound_setup.ready);
             check_audio_clean();
         }
+        audio=(av_audio_external){0};
         audio_fail=audio_calls+84;
         script="36";
         assert(launch()==1 && !pair_leg && !sound_setup.ready);

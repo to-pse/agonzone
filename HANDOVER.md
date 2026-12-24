@@ -8,7 +8,7 @@ Start with the [game](README.md) and [controls](GUIDE.md).
 ## Resume development
 
 1. Follow [BUILD.md](BUILD.md) for agondev v0.23, AGONRUNTIME-ADDON 0.1.5,
-   ez80math 0.1.10 and AGONVEC 0.1.7. `make` produces `bin/agonzone.bin`. Use
+   ez80math 0.1.10 and AGONVEC 0.1.9. `make` produces `bin/agonzone.bin`. Use
    `make BUILD=development` for `bin-development/agonzone.bin`, including
    interactive tests and benchmarks. Check `--version` on the target:
    the two files have the same name.

@@ -176,7 +176,7 @@ static int setup_trial(int play,int trial,int title) {
         if(pair_sound) {
             if(!sound_init()) return 0;
             sound_stop();
-            if(!audio_stopped(sound_setup.channels)) { pair_error=1; return 0; }
+            if(!audio_stopped()) { pair_error=1; return 0; }
         }
     }
     sight_clock=0;
