@@ -41,8 +41,7 @@ static uint8_t *score_colour(uint8_t *p,unsigned colour) {
 }
 
 static uint8_t *column(uint8_t *p,int x,int y,int size,const char *s) {
-    int width=((int)strlen(s)-1)*(size*5/6+2)+size*4/6;
-    return caption(p,s,x-width/2,y,size);
+    return caption_at(p,replay+sizeof replay,s,x,y,size,320,AV_ANCHOR_CENTER);
 }
 
 static void number(char *line,uint32_t value,unsigned width) {
@@ -108,7 +107,7 @@ static unsigned show_scores(int highlight,int failed) {
         p=column(p,270,y,12,h?line:"---");
         if(h) number(line,h->score,6);
         else strcpy(line,"------");
-        p=caption(p,line,498-12*(int)strlen(line),y,12);
+        p=caption_at(p,replay+sizeof replay,line,494,y,12,320,AV_ANCHOR_END);
     }
     if(failed) p=column(score_colour(p,1),320,448,12,"SD SAVE FAILED - SCORE IN MEMORY ONLY");
     p=score_colour(p,2);
@@ -123,9 +122,9 @@ static uint8_t *entry_cell(uint8_t *p,unsigned i,char c,int active) {
     uint8_t *end=p+(i<3?NAME_BYTES:CLOCK_BYTES);
     if(i<3) {
         int x=244+60*i;
-        p=caption(score_colour(p,active?1:2),text,x,205,48);
-        if(active) p=caption(p,"^",x+12,264,12);
-    } else p=caption(p,text,344+12*(i-3),425,12);
+        p=caption_at(score_colour(p,active?1:2),end,text,x,205,48,320,AV_ANCHOR_START);
+        if(active) p=caption_at(p,end,"^",x+12,264,12,320,AV_ANCHOR_START);
+    } else p=caption_at(p,end,text,344+12*(i-3),425,12,320,AV_ANCHOR_START);
     while(p<end) p=plot(p,0,0,0);
     return p;
 }

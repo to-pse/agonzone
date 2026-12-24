@@ -28,7 +28,7 @@ AGONRUNTIME_ADDON_DIR ?= ../agonruntime-addon
 EZ80MATH_DIR ?= ../ez80math
 AGONVEC_DIR ?= ../agonvec
 override CONFIG := $(BUILD)
-override AGONVEC_MODULES := cli clock config input mos_env resident_group scorestore vdp
+override AGONVEC_MODULES := cli clock config input mos_env resident_group scorestore text_relative vdp
 ifeq ($(BUILD),development)
 override AGONVEC_MODULES += benchmark benchmark_csv
 META := $(OBJDIR)/meta
@@ -38,8 +38,8 @@ ifeq ($(BUILD),development)
 AGONVEC_CPPFLAGS += -I$(META)
 endif
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
-ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.6")
-$(error AGONVEC 0.1.6 required)
+ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.7")
+$(error AGONVEC 0.1.7 required)
 endif
 
 include $(shell agondev-config --makefile)
@@ -116,6 +116,15 @@ $(AV_USERS): $(OBJDIR)/agonvec/flags Makefile $(AGONVEC_DIR)/mk/agonvec.mk $(AV_
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/cli.o: $(AV_HEADERS)/cli.h
 $(OBJDIR)/gameplay.o $(OBJDIR)/agonvec/clock.o: $(AV_HEADERS)/clock.h
 $(OBJDIR)/main.o: $(addprefix $(AV_HEADERS)/,input.h mos_input.h)
+TEXT_OBJS := $(addprefix $(OBJDIR)/agonvec/,text.o text_relative.o)
+$(TEXT_OBJS) $(OBJDIR)/main.o $(OBJDIR)/agonvec/font.o $(OBJDIR)/agonvec/display.o: \
+  $(addprefix $(AV_HEADERS)/,display.h config.h env.h)
+$(TEXT_OBJS) $(OBJDIR)/main.o $(OBJDIR)/agonvec/font.o: $(AV_HEADERS)/font.h
+$(TEXT_OBJS) $(OBJDIR)/main.o: $(AV_HEADERS)/text.h $(AV_HEADERS)/plot.h
+$(OBJDIR)/main.o $(OBJDIR)/agonvec/text_relative.o: $(AV_HEADERS)/text_relative.h
+$(TEXT_OBJS): $(AGONVEC_ROOT)/src/text_internal.h
+$(OBJDIR)/agonvec/plot.o: $(AV_HEADERS)/plot.h
+$(OBJDIR)/agonvec/plot.o $(OBJDIR)/agonvec/text.o: $(AGONVEC_ROOT)/src/plot_internal.h
 GROUP_OBJS := $(addprefix $(OBJDIR)/agonvec/,resident_group.o resident_io.o)
 $(GROUP_OBJS) $(OBJDIR)/main.o: $(addprefix $(AV_HEADERS)/,resident.h plot.h vdp.h clock.h)
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/resident_group.o: $(AV_HEADERS)/resident_group.h
@@ -160,8 +169,8 @@ ifeq ($(BUILD),development)
 GAME_INPUTS := Makefile tools/benchmark_build.py $(GAME_SOURCES) $(GAME_HEADERS) $(GAME_INCLUDES)
 AV_INPUTS := mk/agonvec.mk tools/report_build.py $(patsubst $(AGONVEC_ROOT)/%,%,$(AGONVEC_SOURCES)) \
   src/mos_lookup.h src/csv_mos.h src/csv_wide.h src/scorecodec_internal.h \
-  src/resident_internal.h src/vdp_internal.h \
-  $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run mos_input mos_clock resident plot version))
+  src/resident_internal.h src/vdp_internal.h src/text_internal.h src/plot_internal.h \
+  $(addprefix include/agonvec/,$(addsuffix .h,$(AGONVEC_SELECTED) env benchmark_run mos_input mos_clock resident version))
 RT_INPUTS := runtime.mk sources.mk linker.conf src/setflag.asm startup/crt0.src \
   startup/arg_processing.c startup/static_exit.c src/textformat.c src/lib/libc/console_input.h \
   $(RT_SOURCES) $(patsubst $(RT_ROOT)%,%,$(RT_HEADERS))

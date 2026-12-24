@@ -52,11 +52,11 @@ Place the complete **ez80math 0.1.10** source tree (reference commit
 in `public/ez80math.h` and run the library's `lib` target. The library tree
 must be writable for generated objects and the archive.
 
-Place **AGONVEC 0.1.6** (reference commit
-`c73989dc385c8425ee17750648be9815b32e0b51`) at `../agonvec` or export
+Place **AGONVEC 0.1.7** (reference commit
+`4e33d991229c248583ad8f42dfee6ceda21826d9`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
 selects `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
-`scorestore` and `vdp` through
+`scorestore`, `text_relative` and `vdp` through
 `mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
 `scorestore.c` pre-includes `include/score_io.h` to remember read errors
 even when a fallback file loads. Each variant builds its own objects under
@@ -67,6 +67,8 @@ Both use the [measured VDP fences](docs/VDP.md#one-outstanding-frame)
 with a coherent 32-bit MOS clock.
 `resident_group` links the shared `resident_io` once and enables cursor
 queries in `vdp.c`. It uses the game's existing setup and release fences.
+`text_relative` adds `text`, `display`, `font` and `plot`. The writer
+builds programs in the game's existing buffers without a separate font bank.
 Only Development selects `benchmark` and `benchmark_csv`. The former enables
 optional values for `--benchmark` and supplies the PLAY step controller.
 The latter brings in `csv`, `csv_wide`, `report_meta` and `report_platform`.
@@ -204,6 +206,7 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
     -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 -DAGONVEC_SCORESTORE=1 -DAGONVEC_RESIDENT=1 \
+    -DAGONVEC_TEXT_RELATIVE=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
@@ -211,6 +214,8 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
     "$work/vdp.o" "$work/scorestore.o" "$av/src/scorecodec.c" "$av/src/scores.c" \
     "$work/resident_group.o" "$av/src/resident_io.c" \
+    "$av/src/text_relative.c" "$av/src/text.c" "$av/src/plot.c" \
+    "$av/src/display.c" "$av/src/font.c" \
     "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
     "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
     "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \
@@ -219,6 +224,8 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
 "$work/frame" arcade-ports --aspect=4:3
 "$work/frame" arcade-stats --aspect=4:3
 "$work/frame" scores-files --aspect=16:9
+"$work/frame" text-programs --aspect=4:3
+"$work/frame" text-programs --aspect=16:9
 "$work/frame" bench-names --aspect=16:9
 "$work/frame" bench-quick --aspect=4:3
 "$work/frame" bench-quick --aspect=16:9

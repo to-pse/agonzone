@@ -6,6 +6,12 @@ renderer (P) with asynchronous General Poll (D). Drawing and acknowledgement
 are independent choices; use the [live controls](../GUIDE.md#live-controls-in-both-builds)
 to change one at a time.
 
+`av_vdp_enter_split` sends mode 129, pixel coordinates and cursor off in
+three MOS writes (2/4/3 bytes). The game sets the palette. Complete and
+account for any pending GP before changing modes. After audio and resident
+cleanup, call `av_vdp_leave_split` once for mode 0 and cursor on (2/3 bytes).
+On a transport fault it still sends both commands and returns false.
+
 ## Two ways to draw the same geometry
 
 **FULL-R** sends direct PLOT commands. [plot.inc](../src/plot.inc) packs
@@ -24,6 +30,14 @@ before packing: 11 bytes of SET overhead, four bytes per vertex and six
 for CALL. That is 49 bytes for a box and 37 for a pyramid. The VDP still
 draws the lines. [Model programs](../src/tank_program.inc), HUD, radar
 and background also use resident data.
+
+The [HUD](../src/vector_hud.inc) uses AGONVEC `text_relative` to compile
+digits at heights 20 and 12. FULL-R copies a digit program after a cell
+MOVE. FULL-P uses MOVE/CALL in a 12-byte slot and updates only the changed
+span. Labels and pages use the relative line writer: every visible cell
+starts with its own absolute MOVE, followed by the complete relative
+glyph. Round each origin from its layout anchor, separately from the
+glyph's local X coordinates. No additional glyph bank is needed.
 
 Keep the direct route for clipped geometry and cases where the planned
 MOVE sequence changes. For example, two vertices can land on the same

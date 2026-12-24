@@ -275,6 +275,31 @@ static unsigned score_script,score_frames,score_bytes,score_size,score_pending;
 static int in_scores;
 static uint8_t score_program[4800],score_frame[sizeof replay];
 
+static void check_text_programs(void) {
+    mode=FULL_P;
+    assert(object_init());
+    assert(piece[10].start==504 && piece[LIFE_ICON].start==1008);
+    assert(column(replay,320,32,72,"AGONZONE")-replay==342);
+    unsigned probes_before=cursor_queries;
+    assert(title_text()==2451 && cursor_queries==probes_before+3);
+
+    /* Replace the title, then change the active name cell and both
+     * countdown digits. Neither partial update may re-upload the page. */
+    Entry e={.name="A8 ",.position=1};
+    EntryPage page={0};
+    draw_entry(&page,&e,1288);
+    assert(page.size==4029 && score_frames==1 && !pen_valid);
+    e.position=2;
+    draw_entry(&page,&e,1288);
+    e.idle=6*60; /* 15 -> 09 */
+    draw_entry(&page,&e,1288);
+    draw_entry(&page,&e,1288);
+    assert(score_frames==3 && cursor_queries==probes_before+4);
+    assert(!memcmp(score_program,replay,page.size) && point_queries==1 && !requests);
+    object_release(1);
+    assert(!sync_error && !live && group_closed() && point_queries==2);
+}
+
 /* The menu uses one checked ID, not the normal gameplay frame fences. */
 static int score_packet(const uint8_t *p,unsigned n) {
     if(score_pending) {
@@ -292,6 +317,9 @@ static int score_packet(const uint8_t *p,unsigned n) {
         if(p[5]==5) {
             unsigned off=p[7]+256*p[8],len=p[9]+256*p[10];
             assert(p[6]==0xc2 && n==11+len && off+len<=length[OBJ_IDS]);
+            unsigned tail=length[OBJ_IDS]-off;
+            assert((len==135 && (tail==624 || tail==489 || tail==354)) ||
+                   (len==108 && (tail==216 || tail==108)));
             assert(memcmp(score_program+off,p+11,len));
             memcpy(score_program+off,p+11,len);
             score_bytes+=n;

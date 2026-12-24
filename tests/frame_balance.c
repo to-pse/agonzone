@@ -224,13 +224,21 @@ uint16_t getJoystickButtons(void) {
         return 0xffbe; /* joystick 2 held through renderer or scene change */
     return running?0xffdd:UINT16_MAX;
 }
-int vdp_mode(int m) {
-    assert(m==129 || (m==0 && !ready && !stored && !gp_pending && (!phase || sync_error)));
-    if(!m) restored++;
-    return 0;
+/* A mode transition is a sequence of distinct, adjacent MOS writes. */
+static unsigned mode_step;
+static int mode_packet(const uint8_t *p,unsigned n) {
+    static const uint8_t blocks[][4]={{22,129},{23,0,0xc0,0},{23,1,0},{22,0},{23,1,1}};
+    static const uint8_t sizes[]={2,4,3,2,3};
+    if((!mode_step || mode_step==3) && *p!=22) return 0;
+    assert(!gp_pending && n==sizes[mode_step] && !memcmp(p,blocks[mode_step],n));
+    if(mode_step<3) assert(transport.status==AV_VDP_OK);
+    else assert(!ready && !stored && (!phase || sync_error) && buffers.status!=AV_RESIDENT_LOADING);
+    if(++mode_step==5) {
+        restored++;
+        mode_step=0;
+    }
+    return 1;
 }
-void vdp_cursor_enable(bool flag) { (void)flag; }
-void vdp_set_pixel_coordinates(void) {}
 void vdp_define_colour(int l,int p,int r,int g,int b) {
     (void)l; (void)p; (void)r; (void)g; (void)b;
 }
@@ -242,6 +250,7 @@ void mos_puts(const char *data,uint24_t n,char delimiter) {
     const uint8_t *p=(const uint8_t *)data;
     int gp_request=n==4 && !memcmp(p,"\x17\x00\x80",3);
     assert(!delimiter && n && gp_pending==gp_request);
+    if(mode_packet(p,n)) return;
     if(n==3 && !memcmp(p,"\x17\0\x82",3)) {
         assert(!phase && !(vars[sysvar_vdp_pflags]&vdp_pflag_cursor));
         if(obj_case || mode==FULL_P) init_wire+=3;
@@ -529,6 +538,8 @@ static void check_fences(void) {
         /* Hold the submission clock at start, then jump to the gate. */
         clock_ticks=start;
         assert(!frame_fence(start) && gp_pending && time_samples==1);
+        assert(!av_vdp_enter_split(&transport,129) && !av_vdp_leave_split(&transport,0));
+        assert(gp_pending && time_samples==1);
         clock_ticks+=119;
         complete_async(clock_ticks);
         assert(!gp_pending && !sync_error && !wait_ticks && gp_ready==!i);
@@ -863,6 +874,8 @@ int main(int argc,char **argv) {
         }
         widescreen=!strcmp(option,"--aspect=16:9");
     }
+    /* Standalone page cases bypass run() and hud_compile(). */
+    assert(av_display_init(&display,widescreen?AV_ASPECT_16_9:AV_ASPECT_4_3));
     if(argc>1) {
         if(!strncmp(argv[1],"bench-",6)) check_bench(argv[1]+6);
         else if(!strncmp(argv[1],"arcade-",7)) check_arcade(argv[1]+7);
@@ -955,6 +968,7 @@ int main(int argc,char **argv) {
         else if(!strcmp(argv[1],"scores-r")) check_tank_run(Z_R);
         else if(!strcmp(argv[1],"scores-busy")) check_tank_run(Z_BUSY);
         else if(!strcmp(argv[1],"scores-files")) check_storage();
+        else if(!strcmp(argv[1],"text-programs")) check_text_programs();
         else if(!strcmp(argv[1],"chart-p") || !strcmp(argv[1],"chart-r")) {
             int resident=!strcmp(argv[1],"chart-p");
             script=".xq";
@@ -977,6 +991,7 @@ int main(int argc,char **argv) {
         else if(!strcmp(argv[1],"tank-render")) check_tank_render();
         else if(!strcmp(argv[1],"tank-programs")) check_tank_programs();
         else assert(0);
+        assert(!mode_step);
         return 0;
     }
     /* Each read advances by one VBlank. FULL stops at the first whole frame

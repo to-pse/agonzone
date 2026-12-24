@@ -22,7 +22,8 @@ static void radar_compile(void) {
             for(unsigned k=0;k<12;k++) p=plot(p,4+(k&1),320+ends[k][0],43+ends[k][1]);
         } else {
             int x=i>PREFIX_INK?8+9*11:8;
-            p=caption_at(p,text[i],x,i==RANGE_INK?12:i==BLOCK_INK?32:52,11,8);
+            p=caption_at(p,radar_ink+sizeof radar_ink,text[i],x,
+                         i==RANGE_INK?12:i==BLOCK_INK?32:52,11,8,AV_ANCHOR_START);
         }
         Ink *part=radar_piece+i;
         *part=(Ink){start-radar_ink,p-start,0};

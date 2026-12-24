@@ -8,7 +8,7 @@ static unsigned title_text(void) {
     uint8_t *p=column(score_colour(replay,2),320,32,72,"AGONZONE");
     p=column(score_colour(p,1),320,356,24,"PRESS FIRE TO START");
     p=column(score_colour(p,2),320,428,12,"TOBIAS ERICHSEN & LLM - 2026");
-    p=caption_at(p,"V" AGONZONE_RELEASE,546,456,12,628);
+    p=caption_at(p,replay+sizeof replay,"V" AGONZONE_RELEASE,546,456,12,628,AV_ANCHOR_START);
     unsigned n=p-replay;
     score_upload(n);
     return n;

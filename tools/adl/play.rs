@@ -41,6 +41,8 @@ fn main() {
     let mut prev = 0;
     let mut all = Vec::<u8>::new();
     let mut cursor = 0;
+    let mut mode_step = 0;
+    let modes: [&[u8]; 5] = [&[22,129], &[23,0,192,0], &[23,1,0], &[22,0], &[23,1,1]];
     let mut len = [0u32; 256];
     if test.contains("direct") {
         len[80] = 2;
@@ -104,9 +106,6 @@ fn main() {
             }
             sym::mos_fclose => {}
             sym::hs_load
-            | sym::vdp_cursor_enable
-            | sym::vdp_mode
-            | sym::vdp_set_pixel_coordinates
             | sym::vdp_define_colour
             | sym::resetJoysticks => {}
             sym::mos_getkbmap => result = 0xb0200, // live, all keys released
@@ -133,6 +132,10 @@ fn main() {
                 let a = m._peek24(sp + 3) as usize;
                 let size = m._peek24(sp + 6) as usize;
                 let b = &m.0[a..a + size];
+                if mode_step < 3 || mode_step == 4 || b.first() == Some(&22) {
+                    assert_eq!(b, modes[mode_step]);
+                    mode_step += 1;
+                }
                 if f > 0 {
                     all.extend_from_slice(b);
                     wire += size;
@@ -194,6 +197,7 @@ fn main() {
         r.set24(SP, sp + 3);
         c.state.set_pc(m._peek24(sp));
     }
+    assert_eq!(mode_step, if report { 5 } else { 3 });
     println!("frames {f} steps {n} gp {poll} wire {wire} audio {} total {total} max {max} stack setup {setup} play {st} sim {sim}", audio.len());
     std::fs::write(&args[4], audio).unwrap();
     if report {

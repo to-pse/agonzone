@@ -7,6 +7,7 @@
 #include <agon/vdp.h>
 #include <agonvec/mos_input.h>
 #include <agonvec/resident_group.h>
+#include <agonvec/text_relative.h>
 #include <agonvec/vdp.h>
 #include "wireframe.h"
 #include "gameplay.h"
@@ -311,7 +312,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     if(!BENCH_ACTIVE) hs_load();
     else highscores.count=0;
     av_vdp_init(&transport);
-    vdp_mode(129); vdp_set_pixel_coordinates(); vdp_cursor_enable(false);
+    if(!av_vdp_enter_split(&transport,129)) return GP_MISMATCH;
     vdp_define_colour(0,255,0,0,0); vdp_define_colour(1,255,play?255:0,play?0:100,0);
     vdp_define_colour(2,255,80,255,80); vdp_define_colour(3,255,255,255,255);
     hud_compile();
@@ -1038,7 +1039,8 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     sound_release();
     battle.sound=NULL;
     object_release(!sync_error);
-    vdp_mode(0); vdp_cursor_enable(true);
+    /* A failed transport still sends both restore blocks, exactly once. */
+    av_vdp_leave_split(&transport,0);
 #ifndef AGONZONE_RELEASE_BUILD
     if(bench.scene) return sync_error || object_failed || pair_error;
 #ifdef AGONZONE_PROFILE
