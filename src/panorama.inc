@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Tobias Erichsen
  * SPDX-License-Identifier: GPL-3.0-or-later */
 enum { BG_FIRST=0x83, BG_MOON=8, BG_IDS=9, BG_SLOTS=5, BG_MAX=216 };
-static unsigned bg_owned,bg_init_bytes;
+static unsigned bg_init_bytes;
 static uint8_t bg_ink[50*6];
 /* A starts at yaw 224. Each entry points at the first DRAW, never a MOVE. */
 static const uint8_t bg_start[]={0,5,9,15,19,24,30,36,40,50};

@@ -338,6 +338,9 @@ try:
         if nm == "_mos_puts":
             p = read(r["sp"] + 3, 3)
             n = read(r["sp"] + 6, 3)
+            if mem[p : p + n] == b"\x17\x00\x82":
+                mem[0xB0107] = 1  # occupied first ID: direct geometry oracle
+                mem[0xB0104] |= 1
             if mem[p : p + n] == b"\x17\x00\x84\x00\x00\x00\x00":
                 mem[0xB0104] |= 4
             h = 2166136261

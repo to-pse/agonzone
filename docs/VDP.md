@@ -31,11 +31,21 @@ pixel. `emit_program()` checks the incoming pen and each planned break
 before it writes anything. Compare expanded output with direct output,
 including pen position, color and subsequent draws.
 
-Probe and claim IDs before use. WRITE appends, so clear an owned marker
-before replacing it. Fence uploads before the first frame. On partial
-initialization, release only owned IDs, dropping views before their source
-blocks. A busy ID must survive. Normal play can fall back to FULL-R-D;
-a benchmark requesting P must flag that change instead of recording R as P.
+One AGONVEC `resident_group` shares the frame transport. The object plan
+uses SOURCE for the points and PLOT prefixes (`0x5A50–59`, `0x5A8C–9F`).
+SET updates their bytes through the XY views without replacing the source
+blocks. The other ranges are CHECKED. Leave `0x5A81/82` alone; claim the
+optional page `0x5A79` only on first use. Page replacement needs no new
+claim or drawing fence. Development replay uses a separate plan for
+`0x5A41`, keeping CLEAR, WRITE header and payload in separate blocks.
+
+Claim on the hidden page before replacing a marker. Verify the expanded
+lengths before inline SETs. A busy ID must survive. Normal play can fall
+back to FULL-R-D; a benchmark requesting P must flag that change instead
+of recording R as P. Drain a measured GP before group I/O. Fence once
+after setup and once after releasing the owned IDs in descending order,
+views before sources. After a transport fault, use group emergency cleanup
+without requesting another reply.
 
 ## One outstanding frame
 

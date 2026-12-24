@@ -179,7 +179,7 @@ static void check_panorama(const char *test) {
         else length[idx]=9;
         script="8..q";
         assert(launch()==1 && mode==FULL && object_failed==OBJ_FIRST+idx);
-        assert(!live && !radar_live && !bg_live && !bg_owned && !gp_pending);
+        assert(!live && !radar_live && !bg_live && group_closed() && !gp_pending);
         assert(length[idx]==(bg_short?0:9) && bg.logical==bg.wire && bg.wire);
         return;
     }
@@ -222,7 +222,7 @@ static void check_panorama(const char *test) {
     script=keys;
     radar_run=1;
     assert(!launch() && pair_leg==2 && pair_bg && !pair_error && !gp_pending);
-    assert(!live && !bg_live && !radar_live && !bg_owned);
+    assert(!live && !bg_live && !radar_live && group_closed());
     assert(mode==(toggle?FULL:FULL_P) && pair_reverse==(unsigned)(test[1]=='7'));
     assert(notes[0]==2 && notes[1]==2 && notes[2]==32 && notes[3]==24 && notes[6]==8);
     for(unsigned i=0;i<2;i++) {

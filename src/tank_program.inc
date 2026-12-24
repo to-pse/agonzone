@@ -60,19 +60,18 @@ static unsigned tank_view_refs(unsigned id,unsigned *size) {
 
 static int model_init(unsigned *sent) {
     for(unsigned id=TANK_FIRST;id<=DISC_BODY;id++) {
-        if(!buffer_claim(id)) return id;
-        model_owned++;
+        if(!claim_slot(id)) return id;
         if(id<TANK_XY) {
             uint8_t data[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,4,0,0,0,0,0};
-            submit(data,sizeof data);
+            if(!av_resident_group_write(&buffers,AZ_ID(id),data,sizeof data)) return id;
             *sent+=27+sizeof data;
         } else {
             uint8_t header[]={23,0,0xa0,id,'Z',0x19};
             memcpy(cmd,header,sizeof header);
             unsigned size,n=tank_view_refs(id,&size);
-            submit(cmd,n);
+            if(!av_resident_group_view(&buffers,AZ_ID(id),cmd,n)) return id;
             /* The XY probe checks the combined length of all point blocks. */
-            if(!buffer_probe(id,size)) return id;
+            if(!av_resident_group_verify(&buffers,AZ_ID(id),size)) return id;
             *sent+=27+n+9;
         }
     }

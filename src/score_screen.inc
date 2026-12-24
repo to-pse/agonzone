@@ -4,7 +4,7 @@
  * The two post-game screens use the idle replay buffer, never a play frame. */
 static const char initials_charset[]=AV_SCORES_ALPHABET;
 enum { initials_charset_count=sizeof initials_charset-1,
-       INITIALS_TIMEOUT=15*60, SCORE_PAGE=HUD_LAST+1,
+       INITIALS_TIMEOUT=15*60,
        NAME_BYTES=3+18*6+4*6, CLOCK_BYTES=18*6 };
 typedef struct {
     char name[4];
@@ -55,15 +55,15 @@ static void number(char *line,uint32_t value,unsigned width) {
  * Probe the whole page once, never during a cursor or countdown update. */
 static void score_upload(unsigned n) {
     if(mode!=FULL_P) return;
-    if(object_owned==OBJ_IDS) {
-        if(!buffer_claim(SCORE_PAGE)) goto fail;
-        object_owned++;
-    }
+    if(!page_loaded && !claim_slot(SCORE_PAGE)) goto fail;
     uint8_t header[]={23,0,0xa0,SCORE_PAGE,'Z',2,23,0,0xa0,SCORE_PAGE,'Z',0,n,n>>8};
-    submit(header,sizeof header);
-    submit(replay,n);
-    if(buffer_probe(SCORE_PAGE,n)) { vdp_cursor_home(); return; }
+    if(av_resident_group_write_spans(&buffers,AZ_ID(SCORE_PAGE),NULL,header,replay,n) &&
+       av_resident_group_verify(&buffers,AZ_ID(SCORE_PAGE),n) && av_resident_group_home(&buffers)) {
+        page_loaded=1;
+        return;
+    }
 fail:
+    if(transport.status!=AV_VDP_OK) { sync_error=RESIDENT_ERROR; return; }
     object_failed=SCORE_PAGE;
     select_mode(FULL);
 }

@@ -6,7 +6,6 @@ enum { RADAR_FIRST=0x7a, FRAME_INK=0, RANGE_INK, BLOCK_INK, PREFIX_INK,
 static Radar radar;
 static uint8_t radar_ink[2382];
 static Ink radar_piece[RADAR_IDS];
-static unsigned radar_owned;
 
 static void radar_compile(void) {
     static const char *const text[]={NULL,"ENEMY IN RANGE","MOTION BLOCKED BY OBJECT",

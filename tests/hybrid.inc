@@ -146,7 +146,7 @@ static void check_play(unsigned scenario) {
     else if(hybrid==H_TRIAL_A || hybrid==H_TRIAL_B)
         result=run(FULL_P,hybrid==H_TRIAL_A?ACK_FLUSH:ACK_PIXEL,1);
     else result=start_game();
-    assert(!result && !gp_pending && !live && !object_owned && !recording);
+    assert(!result && !gp_pending && !live && group_closed() && !recording);
     assert(released==OBJ_IDS*object_inits && game_window && game_window->play);
     assert(game_window->frames==game_window->flips && !game_window->error);
     uint32_t sum=0;
@@ -238,7 +238,7 @@ static void check_hybrid(unsigned scenario) {
     }
     slow=1;
     int result=start_game();
-    assert(!live && !object_owned && !gp_pending);
+    assert(!live && group_closed() && !gp_pending);
     if(scenario==H_START || scenario==H_FALLBACK) {
         int param=scenario==H_START;
         const Balance *b=&windows[ACK_ASYNC][param?FULL_P:FULL];
@@ -361,6 +361,8 @@ static void check_object_xy(void) {
 
 static void check_scenes(void) {
     hybrid=H_SCENES; mode=FULL_P;
+    vars[sysvar_gp]=254;
+    av_vdp_init(&transport);
     assert(object_init());
     geometry=1;
     compare_scene(32,(Point3){0,45,-700},0);
@@ -401,8 +403,7 @@ static void check_scenes(void) {
     }
     /* A SET/CALL must fit together, even if a pending D echo gates an
      * early automatic flush. Repeat with a missing echo. */
-    vars[0x37]=254; variant=ACK_ASYNC;
-    av_vdp_init(&transport);
+    variant=ACK_ASYNC;
     for(int fail=0;fail<=1;fail++) {
         reset_scene();
         for(unsigned i=0;i<675;i++) used=plot(cmd+used,4,0,0)-cmd;

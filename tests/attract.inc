@@ -35,5 +35,11 @@ static void check_menu(unsigned scenario) {
     assert(game.lives==START_LIVES && !game.score && battle.disabled);
     assert(menu_sync==title_frames && title_frames==4);
     assert(mode==(scenario==1?FULL_P:FULL) && variant==(scenario==2?ACK_GP:ACK_ASYNC));
+    if(scenario==1) {
+        /* FULL-P setup, one late claim, then four page length checks.
+         * Page writes add neither a renewal claim nor a point fence. */
+        assert(cursor_queries==231+2+4 && point_queries==1+title_frames+1);
+        assert(released==OBJ_IDS+1 && group_closed());
+    }
     if(scenario==3) assert(length[OBJ_IDS]==9 && object_failed==SCORE_PAGE);
 }

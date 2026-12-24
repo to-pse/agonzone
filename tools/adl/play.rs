@@ -104,17 +104,13 @@ fn main() {
             }
             sym::mos_fclose => {}
             sym::hs_load
-            | sym::vdp_request_text_cursor_position
             | sym::vdp_cursor_enable
-            | sym::vdp_cursor_home
             | sym::vdp_mode
             | sym::vdp_set_pixel_coordinates
             | sym::vdp_define_colour
             | sym::resetJoysticks => {}
             sym::mos_getkbmap => result = 0xb0200, // live, all keys released
             sym::getJoystickButtons => result = 65535,
-            sym::getsysvar_cursorX => result = cursor % 80,
-            sym::getsysvar_cursorY => result = cursor / 80,
             sym::mos_sysvars => result = 0xb0100,
             sym::vdp_getKeyCode => {
                 if f > 2 {
@@ -144,6 +140,12 @@ fn main() {
                 if size == 4 && b[2] == 128 {
                     m.poke(0xb0137, b[3]);
                     poll += 1;
+                } else if b == [23, 0, 0x82] {
+                    m.poke(0xb0107, (cursor % 80) as u8);
+                    m.poke(0xb0108, (cursor / 80) as u8);
+                    m.poke(0xb0104, m.peek(0xb0104) | 1);
+                } else if b == [30] {
+                    cursor = 0;
                 } else if b == [23, 0, 0x84, 0, 0, 0, 0] {
                     m.poke(0xb0104, m.peek(0xb0104) | 4);
                 } else if b.starts_with(&[23, 0, 133]) {

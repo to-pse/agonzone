@@ -52,10 +52,11 @@ Place the complete **ez80math 0.1.10** source tree (reference commit
 in `public/ez80math.h` and run the library's `lib` target. The library tree
 must be writable for generated objects and the archive.
 
-Place **AGONVEC 0.1.5** (reference commit
-`157a326056d7b1280f5b87710bd36604653e9978`) at `../agonvec` or export
+Place **AGONVEC 0.1.6** (reference commit
+`c73989dc385c8425ee17750648be9815b32e0b51`) at `../agonvec` or export
 `AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `cli`, `clock`, `config`, `input`, `mos_env`, `scorestore` and `vdp` through
+selects `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
+`scorestore` and `vdp` through
 `mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
 `scorestore.c` pre-includes `include/score_io.h` to remember read errors
 even when a fallback file loads. Each variant builds its own objects under
@@ -64,6 +65,8 @@ Both target builds use `input_adl.asm` with the live MOS keyboard map.
 The host fixture uses the equivalent `input.c` decoder.
 Both use the [measured VDP fences](docs/VDP.md#one-outstanding-frame)
 with a coherent 32-bit MOS clock.
+`resident_group` links the shared `resident_io` once and enables cursor
+queries in `vdp.c`. It uses the game's existing setup and release fences.
 Only Development selects `benchmark` and `benchmark_csv`. The former enables
 optional values for `--benchmark` and supplies the PLAY step controller.
 The latter brings in `csv`, `csv_wide`, `report_meta` and `report_platform`.
@@ -192,17 +195,22 @@ gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -c "$av/src/scorestore.c" -o "$work/scorestore.o"
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -idirafter "$rt/include" \
-    -fsanitize=undefined -fno-sanitize-recover=all -include tests/vdp_mos.h \
+    -DAGONVEC_RESIDENT=1 -fsanitize=undefined -fno-sanitize-recover=all -include tests/vdp_mos.h \
     -c "$av/src/vdp.c" -o "$work/vdp.o"
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
+    -I"$av/include" -idirafter "$rt/include" -DAGONVEC_RESIDENT=1 \
+    -fsanitize=undefined -fno-sanitize-recover=all -include tests/rt_fatfs.h \
+    -c "$av/src/resident_group.c" -o "$work/resident_group.o"
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -DAGONVEC_BENCHMARK=1 -DAGONVEC_CLI_OPTIONAL_VALUES=1 \
-    -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 -DAGONVEC_SCORESTORE=1 \
+    -DAGONVEC_BENCHMARK_CSV=1 -DAGONVEC_CSV=1 -DAGONVEC_SCORESTORE=1 -DAGONVEC_RESIDENT=1 \
     -idirafter "$rt/include" \
     -DAGONZONE_FAST_CLIP -DAGONZONE_FAST_PROJECTION \
     -fsanitize=undefined -fno-sanitize-recover=all \
     tests/frame_balance.c src/gameplay.c src/wireframe.c src/impact.c \
     src/highscore.c "$rt/src/textformat.c" "$av/src/cli.c" "$av/src/decimal.c" \
     "$work/vdp.o" "$work/scorestore.o" "$av/src/scorecodec.c" "$av/src/scores.c" \
+    "$work/resident_group.o" "$av/src/resident_io.c" \
     "$av/src/config.c" "$av/src/clock.c" "$av/src/input.c" \
     "$av/src/benchmark.c" "$av/src/benchmark_csv.c" \
     "$av/src/csv.c" "$av/src/csv_wide.c" "$av/src/csv_ratio.c" \

@@ -6,6 +6,7 @@
 #include <agon/mos.h>
 #include <agon/vdp.h>
 #include <agonvec/mos_input.h>
+#include <agonvec/resident_group.h>
 #include <agonvec/vdp.h>
 #include "wireframe.h"
 #include "gameplay.h"
@@ -75,24 +76,25 @@ static const char *const names[MODES]={[FULL]="FULL-R",[FULL_P]="FULL-P"};
 #endif
 enum { FENCE_BYTES=3+7 };
 
-/* 9B prints literal bytes (never executes them) on the hidden page. In the
- * default scrolling text viewport only zero bytes leave the cursor at home.
- * CREATE refuses existing IDs, even empty ones. Require a 0 -> 1 transition
- * before clearing anything. The next geometry Clear erases the probe. */
-static int buffer_probe(uint8_t id,unsigned expected) {
-    const uint8_t probe[]={30,23,0,0x9b,id,'Z'};
-    submit(probe,sizeof probe);
-    vdp_request_text_cursor_position(true);
-    return getsysvar_cursorX()==expected%80 && getsysvar_cursorY()==expected/80;
+/* Object programs and VDP-BUF never coexist. The loop drains measured D
+ * before switching owners; the group never provides its own fence. */
+#define AZ_ID(low) (0x5a00u+(low))
+static av_resident_group buffers;
+
+static int claim_slot(unsigned id) {
+    int ok=av_resident_group_claim(&buffers,AZ_ID(id));
+    /* Restore HOME even after a local collision on the hidden page. */
+    return av_resident_group_home(&buffers) && ok;
 }
 
-static int buffer_claim(uint8_t id) {
-    const uint8_t create[]={23,0,0xa0,id,'Z',3,1,0};
-    int empty=buffer_probe(id,0);
-    if(empty) submit(create,sizeof create);
-    int owned=empty && buffer_probe(id,1);
-    vdp_cursor_home();
-    return owned;
+static void object_release(int wait) {
+    if(buffers.status==AV_RESIDENT_EMPTY) return;
+    if(transport.status==AV_VDP_OK && av_resident_group_release(&buffers)) {
+        if(wait) pixel_sync();
+        return;
+    }
+    if(!sync_error) sync_error=RESIDENT_ERROR;
+    av_resident_group_emergency(&buffers);
 }
 
 #include "vdp_audio.inc"
@@ -149,8 +151,7 @@ static uint32_t frame_fence(uint32_t start) {
 
 /* Manual and automatic selection share the same buffer lifetime. */
 static void select_mode(unsigned next) {
-    DEV_ONLY(if(mode==VDP_BUF) buffer_release(1);)
-    if(object_owned) object_release(1);
+    object_release(1);
     if(sync_error) { mode=FULL; return; }
     mode=next;
 #ifndef AGONZONE_RELEASE_BUILD
@@ -1036,8 +1037,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
 #endif
     sound_release();
     battle.sound=NULL;
-    DEV_ONLY(if(mode==VDP_BUF) buffer_release(!sync_error);)
-    if(object_owned) object_release(!sync_error);
+    object_release(!sync_error);
     vdp_mode(0); vdp_cursor_enable(true);
 #ifndef AGONZONE_RELEASE_BUILD
     if(bench.scene) return sync_error || object_failed || pair_error;
@@ -1055,6 +1055,7 @@ static int run(unsigned initial_mode,unsigned initial_variant,int play) {
     else
 #endif
         if(sync_error==PIXEL_TIMEOUT) printf("STOP: pixel timeout\n");
+        else if(sync_error==RESIDENT_ERROR) printf("STOP: resident transport error\n");
         else if(sync_error) printf("%s-%c STOP: GP %s (err=%u)\n",names[mode],'A'+variant,
                               sync_error==GP_TIMEOUT?"timeout":"mismatch",(unsigned)sync_error);
     if(options.statistics DEV_ONLY(|| trial || step || !battle.world)) setup_print();

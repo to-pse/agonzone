@@ -40,6 +40,7 @@ static union { SYSVAR system; uint8_t bytes[0x38]; } mos;
 static uint8_t *const vars=mos.bytes;
 static uint8_t token;
 static unsigned time_samples,point_queries,point_fail,restored;
+static unsigned cursor_queries,cursor_fail;
 static int immediate_echo;
 static unsigned polls, requests;
 enum { NORMAL, MISSING, WRONG, LATE, STOPPED };
@@ -56,6 +57,9 @@ static int multi, slow, mid, failed;
 static unsigned ref_bytes(void) { return widescreen?2131:1945; }
 static uint8_t stream[2][2*(2131+83)];
 static unsigned stream_size[2], capture;
+static int group_closed(void) {
+    return buffers.status==(transport.status==AV_VDP_OK?AV_RESIDENT_EMPTY:AV_RESIDENT_TRANSPORT);
+}
 #include "object_programs.inc"
 #include "hybrid.inc"
 #include "fire.inc"
@@ -231,25 +235,28 @@ void vdp_define_colour(int l,int p,int r,int g,int b) {
     (void)l; (void)p; (void)r; (void)g; (void)b;
 }
 void vdp_request_text_cursor_position(bool wait) {
-    if(!wait) {
-        assert(!phase && !gp_pending);
-        vars[sysvar_vdp_pflags]|=vdp_pflag_cursor;
-        return;
-    }
-    assert(wait && !phase);
-    if(obj_case || mode==FULL_P) init_wire+=3;
-}
-uint8_t getsysvar_cursorX(void) {
-    return obj_case || mode==FULL_P?cursor%80:foreign==1?1:stored;
-}
-uint8_t getsysvar_cursorY(void) { return obj_case || mode==FULL_P?cursor/80:0; }
-void vdp_cursor_home(void) {
-    if(obj_case || mode==FULL_P) { cursor=0; init_wire++; }
+    assert(!wait && !phase && !gp_pending); /* audio setup */
+    vars[sysvar_vdp_pflags]|=vdp_pflag_cursor;
 }
 void mos_puts(const char *data,uint24_t n,char delimiter) {
     const uint8_t *p=(const uint8_t *)data;
     int gp_request=n==4 && !memcmp(p,"\x17\x00\x80",3);
     assert(!delimiter && n && gp_pending==gp_request);
+    if(n==3 && !memcmp(p,"\x17\0\x82",3)) {
+        assert(!phase && !(vars[sysvar_vdp_pflags]&vdp_pflag_cursor));
+        if(obj_case || mode==FULL_P) init_wire+=3;
+        if(++cursor_queries==cursor_fail) return;
+        unsigned cells=obj_case || mode==FULL_P?cursor:foreign==1?1:stored;
+        mos.system.cursorX=cells%80;
+        mos.system.cursorY=cells/80;
+        vars[sysvar_vdp_pflags]|=vdp_pflag_cursor;
+        return;
+    }
+    if(n==1 && *p==30) {
+        assert(!phase);
+        if(obj_case || mode==FULL_P) { cursor=0; init_wire++; }
+        return;
+    }
     if(n==3 && !memcmp(p,"\x17\0\xca",3)) {
         vdp_flush_drawing_commands();
         return;
@@ -445,7 +452,7 @@ void vdp_flush_drawing_commands(void) {
     }
     if(obj_case || (mode==FULL_P && !phase)) {
         assert(!phase && !recording);
-        phase=object_owned?4:6;
+        phase=buffers.status==AV_RESIDENT_LOADING?4:6;
     }
     assert((phase==2 && variant==ACK_FLUSH) || phase==4 || phase==6);
     phase++;
@@ -563,7 +570,8 @@ static void check_point_failure(unsigned path) {
     assert(result==PIXEL_TIMEOUT && transport.status==AV_VDP_TIMEOUT);
     assert(ack.end-ack.start==120 && point_queries==point_fail);
     assert(vars[sysvar_vdp_pflags]==(0x1f & ~vdp_pflag_point));
-    assert(!gp_pending && !live && !object_owned && restored==1);
+    assert(!gp_pending && !live && restored==1);
+    assert(buffers.status==((path==1 || path==2)?AV_RESIDENT_TRANSPORT:AV_RESIDENT_EMPTY));
     assert(!total && !requests && !flips && !running_mask);
 }
 
@@ -576,8 +584,20 @@ static void check_point_play(void) {
     assert(run(FULL_P,ACK_PIXEL,START_TITLE)==PIXEL_TIMEOUT);
     assert(point_queries==3 && !requests && flips==1 && total==1);
     assert(session.count.lo==1 && session.errors==1 && !session.pending);
-    assert(restored==1 && !gp_pending && !live && !object_owned && audio_calls);
+    assert(restored==1 && !gp_pending && !live && group_closed() && audio_calls);
     check_audio_clean();
+}
+
+static void check_claim_timeout(void) {
+    /* Lose confirmation of the second CREATE. The marker on the VDP
+     * must survive: only the first slot was positively claimed. */
+    cursor_fail=4;
+    hybrid=H_SCENES;
+    script="..";
+    assert(start_game()==RESIDENT_ERROR && transport.status==AV_VDP_TIMEOUT);
+    assert(group_closed() && restored==1 && released==1 && live==1);
+    assert(!length[0] && length[1]==1 && cursor_queries==4);
+    assert(!requests && !point_queries && !flips && !gp_pending);
 }
 
 static void check_failure(int kind) {
@@ -834,6 +854,7 @@ static void check_sights(void) {
 
 #include "benchmark.inc"
 int main(int argc,char **argv) {
+    av_vdp_init(&transport); /* isolated renderer cases bypass run() */
     if(argc==3) {
         option=argv[2];
         if(strcmp(option,"--aspect=4:3") && strcmp(option,"--aspect=16:9")) {
@@ -877,6 +898,7 @@ int main(int argc,char **argv) {
         else if(!strcmp(argv[1],"pixel-title")) check_point_failure(2);
         else if(!strcmp(argv[1],"pixel-release")) check_point_failure(3);
         else if(!strcmp(argv[1],"pixel-play")) check_point_play();
+        else if(!strcmp(argv[1],"claim-timeout")) check_claim_timeout();
         else if(!strcmp(argv[1],"missing")) check_failure(MISSING);
         else if(!strcmp(argv[1],"wrong")) check_failure(WRONG);
         else if(!strcmp(argv[1],"late")) check_failure(LATE);

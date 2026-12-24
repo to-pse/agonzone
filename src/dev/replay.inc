@@ -10,16 +10,24 @@ static unsigned uploads, buffer_busy;
 static uint32_t upload_ticks, upload_bytes;
 
 static int buffer_upload(void) {
+    static av_resident_range replay_id={.first=AZ_ID('A'), .count=1, .mode=AV_RESIDENT_CHECKED};
     uint8_t write[]={AZ_HEADER,0,(uint8_t)replay_size,(uint8_t)(replay_size>>8)};
     uint32_t start=av_vdp_now();
-    if(!buffer_claim('A')) {
+    if(!av_resident_group_init(&buffers,&transport,&replay_id,1)) {
+        sync_error=RESIDENT_ERROR;
+        return 0;
+    }
+    if(!claim_slot('A')) {
+        if(transport.status!=AV_VDP_OK) { sync_error=RESIDENT_ERROR; return 0; }
+        object_release(0); /* no confirmed marker, no release fence */
         buffer_busy=1;
         return 0;
     }
-    submit(buf_clear,sizeof buf_clear);
-    submit(write,sizeof write);
     /* flush() already concatenated all geometry chunks in replay[]. */
-    submit(replay,replay_size);
+    if(!av_resident_group_write_spans(&buffers,AZ_ID('A'),buf_clear,write,replay,replay_size)) {
+        sync_error=RESIDENT_ERROR;
+        return 0;
+    }
     pixel_sync();
     if(sync_error) return 1; /* still owned; clear once during shutdown */
     upload_ticks+=ack.end-start;
@@ -27,11 +35,4 @@ static int buffer_upload(void) {
                   sizeof write+replay_size+FENCE_BYTES;
     uploads++;
     return 1;
-}
-
-static void buffer_release(int wait) {
-    /* CLEAR follows CALL in the same parser stream. On a fatal GP error
-     * do not start another synchronous request during shutdown. */
-    cleanup_bytes(buf_clear,sizeof buf_clear);
-    if(wait) pixel_sync();
 }

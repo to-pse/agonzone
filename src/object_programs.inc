@@ -6,11 +6,13 @@
  * to those points. All IDs have high byte 'Z'; AZ remains VDP-BUF's. */
 enum {
     OBJ_FIRST=0x50, OBJ_MOVE=OBJ_FIRST+8, OBJ_DRAW, OBJ_XY, OBJ_BOX, OBJ_PYR,
-    OBJ_IDS=HUD_LAST-OBJ_FIRST+1
+    OBJ_IDS=HUD_LAST-OBJ_FIRST+1, SCORE_PAGE=HUD_LAST+1
 };
-static unsigned object_owned, object_failed, object_init_bytes, object_inits;
+static unsigned object_failed, object_init_bytes, object_inits;
+static uint8_t page_loaded;
 static unsigned radar_inits,radar_init_bytes;
-static unsigned model_owned,model_init_bytes;
+static unsigned model_init_bytes;
+static int object_plan(void);
 static int model_init(unsigned *sent);
 static uint32_t object_init_ticks;
 typedef struct {
@@ -47,51 +49,31 @@ static void object_routes(void) {
     }
 }
 
-static void object_release(int wait) {
-    while(model_owned) {
-        uint8_t clear[]={23,0,0xa0,BG_FIRST+BG_IDS+--model_owned,'Z',2};
-        cleanup_bytes(clear,sizeof clear);
-    }
-    while(bg_owned) {
-        uint8_t clear[]={23,0,0xa0,BG_FIRST+--bg_owned,'Z',2};
-        cleanup_bytes(clear,sizeof clear);
-    }
-    while(radar_owned) {
-        uint8_t clear[]={23,0,0xa0,RADAR_FIRST+--radar_owned,'Z',2};
-        cleanup_bytes(clear,sizeof clear);
-    }
-    /* Drop all views before their source blocks. Also handles partial init. */
-    while(object_owned) {
-        uint8_t clear[]={23,0,0xa0,OBJ_FIRST+--object_owned,'Z',2};
-        cleanup_bytes(clear,sizeof clear);
-    }
-    if(wait) pixel_sync();
-}
-
 static int object_init(void) {
     uint32_t start=av_vdp_now();
+    if(!object_plan()) { sync_error=RESIDENT_ERROR; return 0; }
+    page_loaded=0;
     object_routes();
     unsigned sent=0, id;
     hud_compile();
     if(mode==FULL_P && !bg_width) bg_compile();
     for(id=OBJ_FIRST;id<=HUD_LAST;id++) {
-        if(!buffer_claim(id)) goto fail;
-        object_owned++;
+        if(!claim_slot(id)) goto fail;
         sent+=2*(6+3)+8+1; /* Home/9B/82 twice, CREATE, Home */
         if(id>=RETICLE_NORMAL) {
             unsigned len=id>=HUD_FIRST?hud_program(cmd+14,id):overlay_size(id);
             uint8_t header[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,len,len>>8};
             memcpy(cmd,header,sizeof header);
             if(id<HUD_FIRST) memcpy(cmd+sizeof header,overlay_data(id),len);
-            submit(cmd,sizeof header+len);
-            if(!buffer_probe(id,len)) goto fail;
+            if(!av_resident_group_write(&buffers,AZ_ID(id),cmd,sizeof header+len) ||
+               !av_resident_group_verify(&buffers,AZ_ID(id),len)) goto fail;
             sent+=sizeof header+len+9;
         } else if(id<=OBJ_DRAW) {
             /* WRITE appends: first discard our one-byte ownership marker. */
             unsigned len=id<OBJ_MOVE?4:2;
             uint8_t init[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,len,0,0,0,0,0};
             if(len==2) { init[14]=25; init[15]=id==OBJ_MOVE?4:5; }
-            submit(init,14+len);
+            if(!av_resident_group_write(&buffers,AZ_ID(id),init,14+len)) goto fail;
             sent+=14+len;
         } else {
             /* COPY_REF replaces the target (including the marker). */
@@ -108,10 +90,10 @@ static int object_init(void) {
                 }
             }
             refs[n++]=255; refs[n++]=255;
-            submit(refs,n);
+            if(!av_resident_group_view(&buffers,AZ_ID(id),refs,n)) goto fail;
             /* Literal length check before any SET: a missing target could
              * leave inline coordinate bytes in the command stream. */
-            if(!buffer_probe(id,size)) goto fail;
+            if(!av_resident_group_verify(&buffers,AZ_ID(id),size)) goto fail;
             sent+=n+9;
         }
     }
@@ -122,26 +104,24 @@ static int object_init(void) {
         int sky=i>=RADAR_IDS;
         unsigned j=sky?i-RADAR_IDS:i;
         id=(sky?BG_FIRST:RADAR_FIRST)+j;
-        if(!buffer_claim(id)) goto fail;
-        if(sky) bg_owned++;
-        else radar_owned++;
+        if(!claim_slot(id)) goto fail;
         unsigned len=sky?6*bg_edges(j):radar_piece[j].size;
         uint8_t header[]={23,0,0xa0,id,'Z',2,23,0,0xa0,id,'Z',0,len,len>>8};
         memcpy(cmd,header,sizeof header);
         if(sky) memcpy(cmd+sizeof header,bg_data(j),len);
         else radar_copy(cmd+sizeof header,j);
-        submit(cmd,sizeof header+len);
-        if(!buffer_probe(id,len)) goto fail;
+        if(!av_resident_group_write(&buffers,AZ_ID(id),cmd,sizeof header+len) ||
+           !av_resident_group_verify(&buffers,AZ_ID(id),len)) goto fail;
         sent+=27+sizeof header+len+9;
         if(sky) extra+=27+sizeof header+len+9;
     }
     unsigned before_models=sent;
     if(mode==FULL_P && (id=model_init(&sent))) goto fail;
-    vdp_cursor_home();
+    if(!av_resident_group_home(&buffers)) { sync_error=RESIDENT_ERROR; return 0; }
     pixel_sync();
     if(sync_error) return 0;
     object_init_bytes=base_bytes;
-    if(radar_owned) {
+    if(mode==FULL_P) {
         bg_init_bytes=extra;
         radar_init_bytes=before_models+1+FENCE_BYTES-base_bytes-extra;
         model_init_bytes=sent-before_models;
@@ -151,6 +131,7 @@ static int object_init(void) {
     object_inits++;
     return 1;
 fail:
+    if(transport.status!=AV_VDP_OK) { sync_error=RESIDENT_ERROR; return 0; }
     object_failed=id;
     object_release(1);
     return 0;
@@ -187,6 +168,22 @@ static __attribute__((noinline)) uint8_t *pack_xy(uint8_t *out,const MeshPoint *
 }
 
 #include "tank_program.inc"
+
+/* Only points and PLOT prefixes back COPY_REF. SET changes point bytes
+ * in place, never replacing a source. The optional page has its own
+ * schedule; leave 0x5a81/82 outside the plan. */
+static int object_plan(void) {
+    static av_resident_range ranges[]={
+        {.first=AZ_ID(OBJ_FIRST), .count=OBJ_XY-OBJ_FIRST, .mode=AV_RESIDENT_SOURCE},
+        {.first=AZ_ID(OBJ_XY), .count=HUD_LAST-OBJ_XY+1, .mode=AV_RESIDENT_CHECKED},
+        {.first=AZ_ID(SCORE_PAGE), .count=1, .mode=AV_RESIDENT_CHECKED},
+        {.first=AZ_ID(RADAR_FIRST), .count=RADAR_IDS, .mode=AV_RESIDENT_CHECKED},
+        {.first=AZ_ID(BG_FIRST), .count=BG_IDS, .mode=AV_RESIDENT_CHECKED},
+        {.first=AZ_ID(TANK_FIRST), .count=TANK_XY-TANK_FIRST, .mode=AV_RESIDENT_SOURCE},
+        {.first=AZ_ID(TANK_XY), .count=DISC_BODY-TANK_XY+1, .mode=AV_RESIDENT_CHECKED}
+    };
+    return av_resident_group_init(&buffers,&transport,ranges,sizeof ranges/sizeof *ranges);
+}
 
 /* Only a planned MOVE can disappear or turn into a reversed DRAW.
  * On each continuous edge the reference already starts at the pen,

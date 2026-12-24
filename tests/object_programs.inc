@@ -50,6 +50,11 @@ static void object_control(const uint8_t *p,unsigned n) {
             unsigned size=0;
             for(unsigned j=6;j<n-2;j+=2) {
                 unsigned src=az_id(p+j);
+                assert(src<10 || (src>=TANK_INDEX && src<TANK_XY-OBJ_FIRST));
+                if(id==TANK_XY-OBJ_FIRST) {
+                    unsigned vertex=(j-6)/2;
+                    assert(src==(vertex<8?vertex:TANK_INDEX+vertex-8));
+                }
                 assert(src<id && length[src] && size+length[src]<=240);
                 for(unsigned k=0;k<length[src];k++) view[id][size++]=&block[src][k];
             }
@@ -83,6 +88,13 @@ static void object_control(const uint8_t *p,unsigned n) {
         return;
     }
     if(p[5]==2 && n==6) {
+        assert(!tank_live && !bg_live && !radar_live);
+        if(cursor_fail && cursor_queries==cursor_fail && id==0) {
+            assert(live==2 && length[0]==4 && length[1]==1);
+            length[0]=0;
+            live--; released++;
+            return;
+        }
         assert(live && id==live-1 && length[id]);
         length[id]=0;
         live--; released++;
@@ -207,7 +219,7 @@ static void check_objects(unsigned scenario) {
         return;
     }
     int result=scenario==OBJ_ALL?start_game():benchmark();
-    assert(!live && !object_owned && !recording);
+    assert(!live && group_closed() && !recording);
     assert(windows[ACK_GP][OBJ_R].ticks>=1200);
     const Balance *b=&windows[ACK_GP][OBJ_P];
     if(scenario==OBJ_BUSY || scenario==OBJ_SHORT) {

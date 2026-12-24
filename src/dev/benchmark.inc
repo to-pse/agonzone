@@ -75,6 +75,7 @@ static void save_setup(Setup *s) {
 }
 
 static const char *check_scene(void) {
+    if(sync_error==RESIDENT_ERROR) return "RESIDENT_TRANSPORT";
     if(sync_error==PIXEL_TIMEOUT) return "PIXEL_TIMEOUT";
     if(sync_error) return sync_error==GP_TIMEOUT?"GP_TIMEOUT":sync_error==GP_MISMATCH?"GP_MISMATCH":"REPLAY";
     if(object_failed || mode!=bench.renderer) return "RENDERER";
