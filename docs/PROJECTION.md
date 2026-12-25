@@ -40,7 +40,7 @@ offsets use symmetric rounding in `aspect_dx()` instead.
 
 | Component path | Preconditions and reason |
 |---|---|
-| [Signed12](../third_party/ez80math/src/project_signed12.s) | Optimized ADL build, magnitude ≤1023, depth 128…0xffffff. C checks the range **before** narrowing. Assembly trusts its arguments. |
+| [Signed12](../THIRD-PARTY-NOTICES.md#ez80math-0110) (`src/project_signed12.s` in ez80math) | Optimized ADL build, magnitude ≤1023, depth 128…0xffffff. C checks the range **before** narrowing. Assembly trusts its arguments. |
 | Native unsigned | Magnitude ≤65535 and depth 16…0xffffff. The numerator `magnitude << 8` fits 24 bits. Divide, then restore sign. |
 | General C | For other supported coordinates, use wide signed division. The general widescreen path can use `192*x/z` directly. |
 

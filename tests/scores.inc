@@ -4,8 +4,8 @@
 typedef struct { char bytes[256]; unsigned n; } Image;
 static Image sd[4];
 static unsigned opened,sd_writes,short_write,rename_fail,empty_file,sd_opens;
-enum { SD_OK,OPEN_FAIL,SHORT_READ,READ_ERROR,READ_CLOSE,WRITE_CLOSE,VERIFY_MISMATCH };
-static unsigned sd_fault;
+enum { SD_OK,OPEN_FAIL,SHORT_READ,EXCESS_COUNT,READ_ERROR,READ_CLOSE,WRITE_CLOSE,VERIFY_MISMATCH };
+static unsigned sd_fault,fault_file=1;
 static unsigned menu_case,menu_sync,menu_step,title_frames;
 static char csv_data[2125+85*4095+1],csv_path[CSV_PATH_SIZE];
 static unsigned csv_len,collision,deny_create,stat_error;
@@ -53,7 +53,7 @@ uint8_t ffs_fopen(FIL *f,const char *path,uint8_t flags) {
     sd_opens++;
     unsigned id=disk_id(path);
     if(flags==FA_READ) {
-        if(id==1 && sd_fault==OPEN_FAIL) return FR_DISK_ERR;
+        if(id==fault_file && sd_fault==OPEN_FAIL) return FR_DISK_ERR;
         if(!sd[id].n && empty_file!=id) return FR_NO_FILE;
     } else {
         assert(id==3 && flags==(FA_WRITE|FA_CREATE_ALWAYS));
@@ -71,7 +71,7 @@ uint8_t ffs_fclose(FIL *f) {
         return mos_fclose(4);
     }
     assert(opened);
-    int fail=(opened==1 && sd_fault==READ_CLOSE) ||
+    int fail=(opened==fault_file && sd_fault==READ_CLOSE) ||
              (f->flag&FA_WRITE && sd_fault==WRITE_CLOSE);
     opened=0;
     return fail?FR_DISK_ERR:FR_OK;
@@ -86,13 +86,14 @@ uint8_t rt_ffs_write(FIL *f,const char *p,size_t n,size_t *actual) {
 uint8_t ffs_feof(FIL *f) { return f->fptr==sd[opened].n; }
 uint8_t ffs_ferror(FIL *f) {
     (void)f;
-    return opened==1 && sd_fault==READ_ERROR?FR_DISK_ERR:FR_OK;
+    return opened==fault_file && sd_fault==READ_ERROR?FR_DISK_ERR:FR_OK;
 }
 uint24_t ffs_fread(FIL *f,char *p,uint24_t n) {
     assert(opened && opened<=3 && f->flag==FA_READ);
     Image *file=&sd[opened];
+    if(opened==fault_file && sd_fault==EXCESS_COUNT) return n+1;
     if(n>file->n-f->fptr) n=file->n-f->fptr;
-    if(opened==1 && sd_fault==SHORT_READ && n) --n;
+    if(opened==fault_file && sd_fault==SHORT_READ && n) --n;
     memcpy(p,file->bytes+f->fptr,n);
     f->fptr+=n;
     if(opened==3 && sd_fault==VERIFY_MISMATCH && n) p[n-1]^=1;
@@ -137,6 +138,32 @@ static void expect_score(unsigned id,const char *data) {
     assert(sd[id].n==strlen(data) && !memcmp(sd[id].bytes,data,sd[id].n));
 }
 
+/* A recovered table is usable in RAM but must not trigger even a save
+ * preflight after a transient I/O error. Only a new load clears the latch. */
+static void check_read_lock(unsigned failed,unsigned fallback) {
+    put_score(failed,"AGONZONE-HIGHSCORES-1\nOLD,100\nEND\n");
+    put_score(fallback,"AGONZONE-HIGHSCORES-1\nBAK,900\nEND\n");
+    Image before[4];
+    memcpy(before,sd,sizeof sd);
+    unsigned writes=sd_writes;
+    fault_file=failed;
+    for(unsigned fault=OPEN_FAIL;fault<=READ_CLOSE;fault++) {
+        unsigned opens=sd_opens;
+        sd_fault=fault;
+        hs_load();
+        sd_fault=SD_OK;
+        assert(!opened && highscores.count==1 && hs_best()==900);
+        assert(!hs_insert("RAM",901) && hs_best()==901);
+        assert(!hs_insert("NEW",902) && hs_best()==902);
+        assert(sd_opens==opens+fallback && sd_writes==writes && !memcmp(sd,before,sizeof sd));
+    }
+    fault_file=1;
+    hs_load();
+    assert(hs_best()==100 && hs_insert("NEW",903) && sd_writes==writes+1);
+    memset(sd,0,sizeof sd);
+    sd_writes=0;
+}
+
 static void check_migration(void) {
     static const char legacy[]="AGONZONE-HIGHSCORES-1\n A ,00000900\nB&B,800\nC*!,800\nEND\n";
     static const char common[]="AGONVEC-HIGHSCORES-1\nAGONZONE\n4\n A ,900\nB&B,800\nC*!,800\nNEW,800\nEND\n";
@@ -148,6 +175,20 @@ static void check_migration(void) {
         "AGONZONE-HIGHSCORES-1\nABC,4294967296\nEND\n",
         "AGONZONE-HIGHSCORES-1\nABC,1\nDEF,2\nEND\n"
     };
+    check_read_lock(1,2);
+    put_score(2,invalid[0]);
+    check_read_lock(1,3);
+    check_read_lock(2,3);
+
+    /* A full buffer without EOF is a conflict, not a latched I/O error. */
+    sd[1].n=sizeof sd[1].bytes;
+    put_score(2,legacy);
+    hs_load();
+    unsigned opens=sd_opens;
+    assert(hs_best()==900 && !hs_insert("RAM",901));
+    assert(sd_opens==opens+1 && !sd_writes && sd[1].n==sizeof sd[1].bytes);
+    expect_score(2,legacy);
+    memset(sd,0,sizeof sd);
     put_score(1,legacy);
     hs_load();
     assert(!sd_writes && !sd[2].n && !sd[3].n && highscores.count==3);
@@ -163,19 +204,6 @@ static void check_migration(void) {
         assert(!memcmp(highscores.entries[i].initials," A B&BC*!NEW"+3*i,3));
     }
 
-    /* A transient primary failure must inhibit writes even after the
-     * fault clears and a valid backup has already been published. */
-    for(unsigned fault=OPEN_FAIL;fault<=READ_CLOSE;fault++) {
-        sd_fault=fault;
-        hs_load();
-        sd_fault=SD_OK;
-        assert(!opened && highscores.count==3);
-        unsigned opens=sd_opens;
-        assert(!hs_insert("RAM",901) && hs_best()==901 && sd_opens==opens && sd_writes==1);
-        expect_score(1,common);
-        expect_score(2,legacy);
-    }
-    hs_load();
     sd_fault=WRITE_CLOSE;
     assert(!hs_insert("ERR",950));
     expect_score(1,common);

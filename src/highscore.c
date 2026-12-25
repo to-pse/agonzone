@@ -10,14 +10,12 @@ static char work[AV_SCORECODEC_BUFFER_SIZE(HS_COUNT)-AV_SCORECODEC_GAME_MAX+size
 static const av_scorestore store={
     "AGONZONE","/agonzone.hi","/agonzone.bak","/agonzone.tmp",work,sizeof work
 };
-extern bool hs_io_error; /* score_io.h, observed only during load */
 static bool read_error;
 
 void hs_load(void) {
     av_scores_init(&highscores,entries,HS_COUNT);
-    hs_io_error=false;
-    av_scorestore_load(&store,&highscores,NULL);
-    read_error=hs_io_error;
+    /* A valid fallback does not clear an earlier I/O error. */
+    av_scorestore_load_ex(&store,&highscores,NULL,&read_error);
 }
 
 int hs_insert(const char *name,uint32_t score) {

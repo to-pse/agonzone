@@ -83,15 +83,17 @@ Check packet order with fixtures and levels at the actual audio output.
 
 ## Runtime boundary
 
-The game is GPL-3.0-or-later. Both variants statically link the bundled,
-modified LGPL v3 agondev runtime subset. Startup avoids heap initialization,
+The game and AGONVEC are GPL-3.0-or-later. Both variants statically link
+the modified LGPL v3 agondev runtime subset from AGONRUNTIME-ADDON.
+Startup avoids heap initialization,
 handles partial redirection failures and uses 33 shared exit-callback slots.
 The independent comparison helper, bounded exit implementation and integer
 formatter have separate MIT terms, as does ez80math. Preserve the startup
 attributions and zlib notice as well.
 
-Check the [runtime manifest and supported formats](../third_party/agondev-runtime-0.23/README.md)
-before using a new libc function. SDK declarations alone do not guarantee
+Before using a new libc function, check the manifest and supported formats
+in `README.md` in the [external add-on](../BUILD.md#build-from-the-source-snapshot).
+SDK declarations alone do not guarantee
 a linked implementation. Verify the four direct objects and local archive
 in the [link map](../BUILD.md#relinking-the-runtime); keep the
 [license and source inventory](../THIRD-PARTY-NOTICES.md) in sync.

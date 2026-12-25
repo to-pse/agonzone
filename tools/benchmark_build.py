@@ -33,7 +33,7 @@ def verified_math(archive, output):
 
 if __name__ == "__main__":
     (output, bindir, av, rt, archive, cc, target, modules, settings,
-     game_files, av_files, rt_files, flags, av_flags, store_flags, runtime, members, link) = sys.argv[1:]
+     game_files, av_files, rt_files, flags, av_flags, runtime, members, link) = sys.argv[1:]
     sys.path.insert(0, str(Path(av) / "tools"))
     import report_build
 
@@ -49,8 +49,7 @@ if __name__ == "__main__":
         components["ez80math"] = verified_math(Path(archive), Path(output))
 
     # runtime.mk gives textformat its own C flags. The AV additions apply to
-    # main.o, gameplay.o, highscore.o and AGONVEC C objects. Only scorestore
-    # observes the FatFS results for the game's persistent read-error latch.
+    # main.o, gameplay.o, highscore.o and AGONVEC C objects.
     rt_c = split(runtime)
     text = [f for f in rt_c if f != "-Oz"] + [
         "-DAGONDEV", "-O2", "-fno-builtin-printf", "-fno-builtin-snprintf"]
@@ -59,7 +58,7 @@ if __name__ == "__main__":
         profile="development", target=target, modules=modules.split(),
         settings=dict(pair.split("=", 1) for pair in settings.split()), cflags=split(flags),
         object_flags={
-            "av": split(av_flags), "scorestore": split(store_flags), "runtime": rt_c, "text": text,
+            "av": split(av_flags), "runtime": rt_c, "text": text,
             "mos_and_rt_src": ["-march=ez80+full", "-I", rt + "/include"],
             "rt_asm": ["-march=ez80+full"], "rt_archive": split(members),
         },

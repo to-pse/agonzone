@@ -26,7 +26,8 @@ whether the output is **wrong** or just expensive.
 - **Mixed variadic arguments.** With `-O2`, inlining a `%lu` read could
   fetch the high byte after advancing to the next argument. Keep
   `read_ulong(va_list *)` out of line in the
-  [runtime formatter](../third_party/agondev-runtime-0.23/src/textformat.c).
+  [runtime formatter](../THIRD-PARTY-NOTICES.md#mit-runtime-additions)
+  (`src/textformat.c` in AGONRUNTIME-ADDON).
   Vary the following argument without changing the 32-bit value. Check
   actual report text, return counts, truncation and zero-sized output.
 

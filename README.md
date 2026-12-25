@@ -100,9 +100,10 @@ AGONZONE builds on work from AGONOIDS and includes its own models and sounds.
 AGONZONE is free software under the [GNU GPL, version 3 or later](LICENSE),
 without warranty.
 
-Both builds statically link the modified agondev v0.23 runtime from
+Both builds compile AGONVEC 0.1.11 and statically link the modified agondev v0.23 runtime from
 [AGONRUNTIME-ADDON 0.1.5](BUILD.md#build-from-the-source-snapshot)
 under the [GNU LGPL v3](LICENSES/LGPL-3.0.txt), with separately licensed
-helpers. [Build or relink with your changes](BUILD.md#relinking-the-runtime).
+helpers. Optimized builds also link ez80math 0.1.10.
+[Build or relink with your changes](BUILD.md#relinking-the-runtime).
 See [third-party notices](THIRD-PARTY-NOTICES.md) for attributions, source
 availability and distribution terms.

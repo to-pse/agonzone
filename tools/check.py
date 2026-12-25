@@ -48,7 +48,7 @@ if action == "build":
     p = base / "target"
     p.mkdir()
     shutil.copytree("src", p / "src")
-    shutil.copytree("include", p / "include", ignore=shutil.ignore_patterns("ez80math.h"))
+    shutil.copytree("include", p / "include")
     shutil.copy("Makefile", p)
     (p / "tools").mkdir()
     shutil.copy(root / "benchmark_build.py", p / "tools")

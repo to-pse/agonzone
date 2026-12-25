@@ -38,28 +38,33 @@ prefix and `config/makefile.inc` point to the installation just unpacked.
 
 ## Build from the source snapshot
 
-Place the complete **AGONRUNTIME-ADDON 0.1.5** source tree (reference commit
-`117fcf911260f79ad5f73eca9a9036d5ffd1ee07`) alongside AGONZONE as
-`../agonruntime-addon`. For a different location, export `AGONRUNTIME_ADDON_DIR`
-as an absolute path before running the commands below. Both builds use the
-add-on's `runtime.mk`, headers and `linker.conf` and build their own static
-runtime. The Makefile checks the version. Neither the historical snapshot
-in `third_party/agondev-runtime-0.23/` nor the SDK runtime is a fallback.
+Unpack the game and these three complete source trees as siblings. Run
+the commands below from `agonzone/`. For a different layout, export the
+corresponding directory variables as absolute paths.
 
-Place the complete **ez80math 0.1.10** source tree (reference commit
-`51720a6d873b34acf9e1dd9f4d7477dafd3e70ad`) at `../ez80math` or export
-`EZ80MATH_DIR` as an absolute path. Optimized builds check `EZ80MATH_VERSION`
-in `public/ez80math.h` and run the library's `lib` target. The library tree
-must be writable for generated objects and the archive.
+| Component | Directory | Variable | Git commit |
+|---|---|---|---|
+| AGONVEC 0.1.11 | `../agonvec` | `AGONVEC_DIR` | `ab162d8daf3f5a352b2d13fb5aa0f38930044632` |
+| AGONRUNTIME-ADDON 0.1.5 | `../agonruntime-addon` | `AGONRUNTIME_ADDON_DIR` | `71159035580185212f9bd44f477ffda9bfe3a6d6` |
+| ez80math 0.1.10 | `../ez80math` | `EZ80MATH_DIR` | `0b5a790d9ee4077db13ba55d2b5c77424df8803f` |
 
-Place **AGONVEC 0.1.10** (reference commit
-`03bac7adcc1f85eb8a4731178ea8afd211fd3d41`) at `../agonvec` or export
-`AGONVEC_DIR` as an absolute path. The Makefile checks the version and
-selects `audio_external`, `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
+Make checks package versions. To reproduce a specific build, also verify
+each checkout with `git rev-parse HEAD` and `git status --porcelain`
+(empty), or check the supplied archive hashes. The original `v0.2.0`
+game tag predates this integration; use the game revision recorded for
+the binary, even when the displayed game version is the same.
+
+Both builds use the add-on's `runtime.mk`, `sources.mk`, headers and
+`linker.conf` and build their own static runtime. There is no SDK runtime
+fallback. Optimized builds check `EZ80MATH_VERSION` in `public/ez80math.h`
+and run the library's `lib` target. The ez80math tree must be writable
+for generated objects and the archive.
+
+The Makefile selects AGONVEC `audio_external`, `cli`, `clock`, `config`, `input`, `mos_env`, `resident_group`,
 `rng16`, `scoreedit`, `scorestore`, `text_relative` and `vdp` through
-`mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. Only
-`scorestore.c` pre-includes `include/score_io.h` to remember read errors
-even when a fallback file loads. Each variant builds its own objects under
+`mk/agonvec.mk`, including `scorecodec`, `scores` and `decimal`. The game
+uses `av_scorestore_load_ex` to block saves after a read error even when
+a fallback file loads. Each variant builds its own objects under
 `agonvec/` in its object directory. The MOS lookup uses the add-on's `agon/mos.inc`.
 Both target builds use `input_adl.asm` with the live MOS keyboard map
 and `rng16_adl.asm` for the one-word random streams. The host fixture
@@ -124,9 +129,32 @@ it byte for byte with an isolated rebuild using the library's `lib` rule.
 or archive change, or Development is cleaned. If the comparison fails,
 [rebuild ez80math](#rebuilding-ez80math-0110) with the selected SDK.
 
+### Matching sources to a binary
+
+For each build, record the full game revision, the three library revisions,
+SDK, flags, profile, final BIN SHA-256 and link map. From clean checkouts
+export each component separately, for example:
+
+```sh
+git -C ../agonvec archive --format=tar --prefix=agonvec/ \
+    ab162d8daf3f5a352b2d13fb5aa0f38930044632 > agonvec.tar
+sha256sum agonvec.tar
+```
+
+Repeat with the corresponding revisions and prefixes `agonzone/`,
+`agonruntime-addon/` and `ez80math/`. Include the hashes, build record,
+[notices and license texts](THIRD-PARTY-NOTICES.md) with the matching
+sources. Include all changes in the supplied sources; `git archive` omits
+working-tree edits. Keep `tools/benchmark_build.py` in the game export.
+Preserve the original Development metadata separately. A rebuild from
+plain archives can have a different build ID and BIN hash because the Git
+fields are unknown. Use component file hashes to compare the inputs.
+
 ## Relinking the runtime
 
-Edit your copy of AGONRUNTIME-ADDON, then repeat the build commands above. No SDK
+Unpack all four source trees. Edit your copy of AGONRUNTIME-ADDON or set
+`AGONRUNTIME_ADDON_DIR` to a compatible modified tree. Keep the 0.1.5
+interface and repeat the clean build commands above. No SDK
 installation changes or prebuilt game objects are required. The four direct
 objects (`src/setflag.o` and `startup/{crt0,arg_processing,static_exit}.o`)
 and `libagon.a` must come from `obj/agonruntime-addon-0.1.5/` or its `obj-development/`
@@ -134,7 +162,7 @@ counterpart. Missing definitions fail the link. Look for exactly one
 `__setflag` from the MIT implementation and `_printf` and `_snprintf` from
 `libagon.a(textformat.o)`. See “Supported interface” in the add-on's `README.md`.
 
-For a visible test, use **disposable copies of both projects**. After the
+For a visible test, use **disposable copies of the source trees**. After the
 clean builds, add an unused data marker to a linked member and rebuild:
 
 ```sh
@@ -148,7 +176,9 @@ grep -a -o 'R04e-relink' bin/agonzone.bin
 The map must show the local archive and `_rt_relink_test`; the original
 binary has no marker. Remove the added line and rebuild to restore the
 original. Copy your rebuilt `agonzone.bin` to SD as described in the
-[installation instructions](README.md#get-started).
+[installation instructions](README.md#get-started). To change AGONVEC,
+point `AGONVEC_DIR` at the modified sources and clean and rebuild likewise.
+The map lists the selected objects under `agonvec/` before the math archive.
 
 ## Rebuilding ez80math 0.1.10
 
@@ -166,8 +196,7 @@ ez80-none-elf-ar t "$ezm/lib/libez80math.a"
 Repeat the game builds above. Each variant recompiles consumers of a changed
 public header and links the archive directly from `$ezm/lib/`. Check the
 `LOAD` path in each map and the [member hashes](THIRD-PARTY-NOTICES.md#ez80math-0110).
-The library's own `include/` is for standalone tests. The historical copies
-in AGONZONE's `include/`, `lib/` and `third_party/ez80math/` are not build inputs.
+The library's own `include/` is for standalone tests.
 
 For the alternative C math paths, add `USE_EZ80MATH=0 FAST_PROJECTION=0`
 to the game build command. The second setting selects the `-c` build label.
@@ -196,7 +225,7 @@ rt=${AGONRUNTIME_ADDON_DIR:-../agonruntime-addon}
 av=${AGONVEC_DIR:-../agonvec}
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -idirafter "$rt/include" -DAGONVEC_SCORESTORE=1 \
-    -fsanitize=undefined -fno-sanitize-recover=all -include include/score_io.h \
+    -fsanitize=undefined -fno-sanitize-recover=all -include tests/rt_fatfs.h \
     -c "$av/src/scorestore.c" -o "$work/scorestore.o"
 gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Itests \
     -I"$av/include" -idirafter "$rt/include" \

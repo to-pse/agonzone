@@ -1,7 +1,6 @@
 # Preserve original source bytes, including upstream line endings.
 * -text
 *.png binary
-*.a binary
 
 # Source archives contain the buildable project without Git settings.
 /.gitignore export-ignore
@@ -18,9 +17,6 @@
 *.h linguist-language=C
 *.asm linguist-language=Assembly
 *.s linguist-language=Assembly
-/third_party/agondev-runtime-0.23/**/*.src linguist-language=Assembly
-/third_party/agondev-runtime-0.23/include/**/*.inc linguist-language=Assembly
-/third_party/** linguist-vendored
 
 # Only the four reference exports and the tool sources belong in archives.
 /gameplay/tools/azbench-*.csv export-ignore
@@ -33,6 +29,7 @@
 /tools/README.md -export-ignore
 /tools/host.c -export-ignore
 /tools/check.py -export-ignore
+/tools/benchmark_build.py -export-ignore
 /tools/model.py -export-ignore
 /tools/adl -export-ignore
 /tools/adl/run.py -export-ignore

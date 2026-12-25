@@ -38,8 +38,8 @@ ifeq ($(BUILD),development)
 AGONVEC_CPPFLAGS += -I$(META)
 endif
 AV_HEADERS := $(AGONVEC_ROOT)/include/agonvec
-ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.10")
-$(error AGONVEC 0.1.10 required)
+ifneq ($(shell awk '/^#define AGONVEC_VERSION / {print $$3}' $(AV_HEADERS)/version.h),"0.1.11")
+$(error AGONVEC 0.1.11 required)
 endif
 
 include $(shell agondev-config --makefile)
@@ -59,7 +59,7 @@ OBJS := $(filter $(OBJS),$(GAME_ORDER)) $(sort $(filter-out $(GAME_ORDER),$(OBJS
 $(OBJDIR)/flags $(OBJDIR)/agonvec/flags: check-config
 	@mkdir -p $(dir $@)
 	@echo '$(CFLAGS)' | cmp -s - $@ || echo '$(CFLAGS)' > $@
-GAME_HEADERS := $(filter-out include/ez80math.h,$(wildcard include/*.h))
+GAME_HEADERS := $(wildcard include/*.h)
 GAME_INCLUDES := $(wildcard src/*.inc src/dev/*.inc)
 $(OBJS): $(OBJDIR)/flags Makefile $(GAME_HEADERS) $(GAME_INCLUDES)
 GAME_SOURCES := $(patsubst $(OBJDIR)/%.o,src/%.c,$(OBJS))
@@ -79,7 +79,6 @@ EZ80MATH_ARCHIVE := $(EZ80MATH_DIR)/lib/libez80math.a
 ifneq ($(shell awk '/^#define EZ80MATH_VERSION / {print $$3}' $(EZ80MATH_HEADER)),"0.1.10")
 $(error EZ80MATH 0.1.10 required in $(EZ80MATH_DIR))
 endif
-# Search the public API before the retained 0.2.0 header.
 CFLAGS := -I$(EZ80MATH_DIR)/public $(CFLAGS)
 $(OBJDIR)/wireframe.o $(OBJDIR)/gameplay.o: $(EZ80MATH_HEADER)
 CFLAGS += -DAGONZONE_USE_EZ80MATH
@@ -109,6 +108,7 @@ endif
 # The SDK has already expanded the link prerequisites for the game objects.
 AGONVEC_OBJS := $(patsubst $(AGONVEC_ROOT)/src/%,$(OBJDIR)/agonvec/%.o,$(basename $(AGONVEC_SOURCES)))
 OBJS += $(AGONVEC_OBJS)
+$(OBJS): $(RT_RULES)
 $(LINKBINARY): $(AGONVEC_OBJS)
 AV_USERS := $(OBJDIR)/main.o $(OBJDIR)/gameplay.o $(OBJDIR)/highscore.o $(AGONVEC_OBJS)
 $(AV_USERS) $(OBJDIR)/agonvec/flags: private CFLAGS += $(AGONVEC_CPPFLAGS)
@@ -144,10 +144,6 @@ $(SCORE_OBJS) $(OBJDIR)/highscore.o $(OBJDIR)/main.o $(OBJDIR)/agonvec/scores.o:
 $(OBJDIR)/main.o $(OBJDIR)/agonvec/scoreedit.o: $(AV_HEADERS)/scoreedit.h
 $(OBJDIR)/agonvec/scoreedit.o: $(addprefix $(AV_HEADERS)/,scores.h input.h clock.h)
 $(OBJDIR)/highscore.o $(OBJDIR)/agonvec/scorestore.o: $(AV_HEADERS)/scorestore.h
-# Observe errors even when a later recovery file loads successfully.
-STORE_FLAGS := -include include/score_io.h
-$(OBJDIR)/agonvec/scorestore.o: private CFLAGS += $(STORE_FLAGS)
-$(OBJDIR)/agonvec/scorestore.o: include/score_io.h
 $(OBJDIR)/agonvec/mos_env.o: $(AGONVEC_ROOT)/src/mos_lookup.h
 $(OBJDIR)/agonvec/mos_lookup.o: $(INCLUDEDIR)/agon/mos.inc
 ifeq ($(BUILD),development)
@@ -192,7 +188,7 @@ $(META)/report_build.h: check-meta $(EZ80MATH_ARCHIVE)
 	$(V)python3 -B tools/benchmark_build.py $(META) $(BINDIR) $(AGONVEC_DIR) \
 	  $(AGONRUNTIME_ADDON_DIR) '$(EZ80MATH_ARCHIVE)' $(CC) $(TARGET) \
 	  '$(AGONVEC_MODULES)' '$(BUILD_SETTINGS)' '$(GAME_INPUTS)' '$(AV_INPUTS)' '$(RT_INPUTS)' \
-	  '$(CFLAGS)' '$(AGONVEC_CPPFLAGS)' '$(STORE_FLAGS)' '$(RT_CCFLAGS)' 'rcsD $(RT_ARCHIVE) $(RT_MEMBERS)' \
+	  '$(CFLAGS)' '$(AGONVEC_CPPFLAGS)' '$(RT_CCFLAGS)' 'rcsD $(RT_ARCHIVE) $(RT_MEMBERS)' \
 	  '$(LINKERFLAGS)$(LINKBINARY) $(OBJS) $(LINKERLIBFLAGS)'
 all: benchmark-artifact
 # The SDK depends on BINDIR, whose mtime advances on first naming the BIN.
