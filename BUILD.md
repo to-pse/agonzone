@@ -1,4 +1,4 @@
-# Building and testing AGONZONE 0.2.0
+# Building and testing AGONZONE 0.3.0
 
 [Installation](README.md) · [Controls and options](GUIDE.md) · [License status](THIRD-PARTY-NOTICES.md)
 
@@ -282,7 +282,7 @@ with `src/radar.inc`.
 ## Benchmarks
 
 Copy **Development** (`bin-development/agonzone.bin`) to a writable SD root.
-Check `runbin agonzone.bin --version` for `0.2.0 development`. For example:
+Check `runbin agonzone.bin --version` for `0.3.0 development`. For example:
 
 ```text
 runbin agonzone.bin --benchmark --aspect=16:9

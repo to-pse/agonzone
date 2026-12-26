@@ -1,4 +1,4 @@
-# License index for AGONZONE 0.2.0
+# License index for AGONZONE 0.3.0
 
 * [GPL v3](../LICENSE): AGONZONE and AGONVEC, version 3 or later; also the base text
   for the [LGPL v3](LGPL-3.0.txt) runtime.

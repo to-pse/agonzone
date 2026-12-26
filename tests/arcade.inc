@@ -144,8 +144,8 @@ static void arcade_images(void) {
             title_frame(n,(156+i)&255,k);
             assert(menu_sync==title_frames);
             uint32_t hash=score_hash(n+480);
-            /* Super tank over the same V0.2.0 caption as the first page. */
-            if(k && !i) assert(hash==(widescreen?0xffaa9023U:0xa9abdb83U));
+            /* Super tank over the same V0.3.0 caption as the first page. */
+            if(k && !i) assert(hash==(widescreen?0x87485d18U:0xe2c2171cU));
             if(pass) assert(hashes[k][i]==hash);
             else hashes[k][i]=hash;
             if(k) assert(hash!=hashes[0][i]);
@@ -489,9 +489,9 @@ static uint8_t cycle_keys(void) {
         assert(!gp_pending && !running_mask && !sd_writes);
         assert(title_frames==stage+1 && arcade.index==stage%3);
         if(score_frames==2*stage+1) {
-            uint32_t tank=widescreen?0x717b0adfU:0xf6112bd3U;
-            uint32_t super=widescreen?0xffaa9023U:0xa9abdb83U;
-            assert(score_hash(2931)==(stage&1?super:tank));
+            uint32_t tank=widescreen?0x7c9bfdf4U:0xe12b1aa4U;
+            uint32_t super=widescreen?0x87485d18U:0xe2c2171cU;
+            assert(score_hash(2937)==(stage&1?super:tank));
             if(stage==3) return 27;
         } else {
             assert(score_frames==2*stage+2);

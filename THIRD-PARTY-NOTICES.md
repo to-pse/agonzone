@@ -1,6 +1,6 @@
 # Third-party notices and provenance
 
-**AGONZONE 0.2.0 statically links a modified agondev v0.23 runtime
+**AGONZONE 0.3.0 statically links a modified agondev v0.23 runtime
 under the [GNU LGPL v3](LICENSES/LGPL-3.0.txt).** The matching sources are
 the game and three separate trees: AGONVEC, AGONRUNTIME-ADDON and ez80math.
 See the [source revisions](BUILD.md#build-from-the-source-snapshot),

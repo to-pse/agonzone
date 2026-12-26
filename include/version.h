@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef AGONZONE_VERSION_H
 #define AGONZONE_VERSION_H
-#define AGONZONE_RELEASE "0.2.0"
+#define AGONZONE_RELEASE "0.3.0"
 #if defined(AGONZONE_FAST_PROJECTION)
 #define AGONZONE_VERSION AGONZONE_RELEASE "-signed12"
 #elif !defined(AGONZONE_USE_EZ80MATH)

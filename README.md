@@ -1,10 +1,10 @@
-# AGONZONE
+# AGONZONE 0.3.0
 
 **A Battlezone-inspired 3D vector arcade game for the Agon platform.**
 
 AGONZONE brings classic wireframe tank combat to the Agon Console8. Navigate a procedurally generated battlefield, track enemy tanks on your radar, dodge incoming missiles and hunt flying saucers.
 
-Featuring authentic vector graphics, synthesized sound, joystick support, an arcade-style attract mode and persistent high scores.
+Featuring authentic vector graphics, synthesized sound, joystick support, an arcade-style attract mode and persistent high scores. See the [changelog](CHANGELOG.md) for changes since 0.2.0.
 
 ![An enemy tank at close range, with radar above the gunsight and obstacles on the horizon](docs/screenshots/battle.png)
 

@@ -114,7 +114,7 @@ It includes average FPS, complete one-second windows, longest frame, GP errors
 and traffic statistics. There are 120 MOS ticks per second. `MIXED` marks
 settings or seeds that changed. The overlay and report switches are independent.
 
-`--report` writes `/azsession-0.2.0.csv` (schema 1). With no confirmed PLAY
+`--report` writes `/azsession-0.3.0.csv` (schema 1). With no confirmed PLAY
 frames and no session errors there is no CSV. Sessions try the unsuffixed
 name first, then `-001` through `-999` before `.csv`. Development benchmark
 suites instead create a [numbered schema-2 file](BUILD.md#benchmarks).

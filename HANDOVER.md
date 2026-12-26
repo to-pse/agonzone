@@ -1,6 +1,6 @@
 # AGONZONE engineering handover
 
-**0.2.0** is a first-person wireframe tank game for the Agon Console8.
+**0.3.0** is a first-person wireframe tank game for the Agon Console8.
 The eZ80 handles gameplay, projection and command generation. The standard
 VDP draws the vectors and synthesizes sound. No firmware changes are needed.
 Start with the [game](README.md) and [controls](GUIDE.md).

@@ -318,7 +318,7 @@ static void check_text_programs(void) {
     assert(piece[10].start==504 && piece[LIFE_ICON].start==1008);
     assert(column(replay,320,32,72,"AGONZONE")-replay==342);
     unsigned probes_before=cursor_queries;
-    assert(title_text()==2451 && cursor_queries==probes_before+3);
+    assert(title_text()==2457 && cursor_queries==probes_before+3);
 
     /* Replace the title, then change the active name cell and both
      * countdown digits. Neither partial update may re-upload the page. */
@@ -387,9 +387,10 @@ static int score_packet(const uint8_t *p,unsigned n) {
         uint32_t hash=2166136261U;
         for(unsigned i=0;i<score_size;i++) hash=(hash^score_frame[i])*16777619U;
         /* V0.2.0 adds one relative PLOT compared with V0.1.75. */
-        if(score_size==2931) {
-            if(!title_frames) assert(hash==(widescreen?0x717b0adfU:0xf6112bd3U));
-            assert(score_bytes==(mode==FULL_P?490:2935));
+        /* V0.3.0 adds one more relative PLOT for the digit 3. */
+        if(score_size==2937) {
+            if(!title_frames) assert(hash==(widescreen?0x7c9bfdf4U:0xe12b1aa4U));
+            assert(score_bytes==(mode==FULL_P?490:2941));
             title_frames++;
         }
         printf("score-frame %u %u %08x bytes=%u\n",++score_frames,score_size,hash,score_bytes);

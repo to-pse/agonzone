@@ -42,8 +42,8 @@ including `ez80-none-elf-nm` and `ez80-none-elf-objdump`. After `host`:
 python3 tools/check.py "$work" build
 python3 tools/check.py "$work" model
 python3 tools/check.py "$work" native
-python3 tools/model.py "$work/0.2.0" wide
-python3 tools/model.py "$work/0.2.0" wide native
+python3 tools/model.py "$work/0.3.0" wide
+python3 tools/model.py "$work/0.3.0" wide native
 ```
 
 `build` creates a fresh `target/` copy and builds Development there using
